@@ -1,4 +1,5 @@
 <!-- LOVABLE:BEGIN -->
+
 > [!IMPORTANT]
 > This project is connected to [Lovable](https://lovable.dev). Avoid rewriting
 > published git history — force pushing, or rebasing/amending/squashing commits
@@ -27,4 +28,11 @@ use the editor.
   `LOVABLE_API_KEY`. When Lovable does not provide one, users can bring their
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
+
 <!-- LOVABLE:END -->
+
+## Prototype architecture
+
+- Keep fictional demonstration state in the shared React demo provider, never durable storage; this milestone must not hold real clinical or financial records.
+- Public content uses separate top-level routes; demonstration portals share `/portal/$role/$section` and are explicitly public simulations, not authenticated staff surfaces.
+- Centralize currency, timezone and payment-to-booking rules in the browser-safe demo data module so future secure services can replace demonstration state independently of presentation.

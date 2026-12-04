@@ -1,23 +1,23 @@
 import { createFileRoute } from "@tanstack/react-router";
-
-// The home route ships no og:image, so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
+import { HomePage } from "@/components/centre/public-site";
 export const Route = createFileRoute("/")({
-  component: Index,
+  head: () => ({
+    meta: [
+      { title: "Psychology for Soul — Thoughtful Online Psychological Support" },
+      {
+        name: "description",
+        content:
+          "A welcoming space for online psychological support. Based in Pakistan, connecting people with thoughtful care worldwide.",
+      },
+      { property: "og:title", content: "Psychology for Soul — A Space to Be Yourself" },
+      {
+        property: "og:description",
+        content:
+          "Explore compassionate online support, meet our demonstration psychologists, and find a comfortable first step.",
+      },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
+  component: HomePage,
 });
-
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
-function Index() {
-  return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
-    </div>
-  );
-}
