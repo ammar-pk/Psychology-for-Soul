@@ -38,13 +38,30 @@ import { Button } from "@/components/ui/button";
 import { Brand, CurrencyControl, TimezoneSelect } from "./public-site";
 import { useDemo } from "./demo-context";
 import {
+  appointmentDate,
+  appointmentStatusFromPayment,
   appointments,
-  therapists,
-  money,
-  paymentStatuses,
-  bookingStatus,
-  appointmentTime,
+  appointmentsForRole,
+  canRecordSessionOutcome,
+  canVerifyPayments,
   centreTimezone,
+  clientsForRole,
+  currentAppointmentId,
+  demonstrationAppointments,
+  demonstrationPayments,
+  exchangeRateLabel,
+  financialSummary,
+  money,
+  appointmentTime,
+  originalPaymentAmount,
+  paymentRecords,
+  paymentStatuses,
+  paymentsForRole,
+  sessionOutcomes,
+  therapists,
+  type Appointment,
+  type PaymentRecord,
+  type SessionOutcome,
 } from "@/lib/demo-data";
 const roleNames: Record<string, string> = {
   admin: "Admin",
@@ -91,7 +108,6 @@ const menus: Record<string, [string, string, typeof Users][]> = {
     ["allocation", "Psychologist matching", Heart],
     ["bookings", "Bookings", CalendarDays],
     ["payments", "Payment follow-ups", CreditCard],
-    ["verification", "Verification queue", CircleCheck],
     ["support", "Support requests", LifeBuoy],
     ["communications", "Communication history", MessageSquare],
   ],
@@ -165,12 +181,17 @@ function SectionPanel({
 export function Portal({ role: requestedRole, section }: { role: string; section: string }) {
   const role = roleNames[requestedRole] ? requestedRole : "admin";
   const navigate = useNavigate();
-  const { timezone, setTimezone } = useDemo();
+  const { timezone, setTimezone, paymentStatus, sessionOutcome } = useDemo();
   const [sidebar, setSidebar] = useState(false);
   const [notice, setNotice] = useState(false);
   const [modal, setModal] = useState("");
   const [query, setQuery] = useState("");
   const [saved, setSaved] = useState(false);
+  const [selectedAppointment, setSelectedAppointment] = useState(currentAppointmentId);
+  const [selectedPayment, setSelectedPayment] = useState("DEMO-PAY-1042");
+  const [selectedClient, setSelectedClient] = useState("Demo Client 01");
+  const sectionAllowed =
+    section === "profile" || Boolean(menus[role]?.some(([key]) => key === section));
   const title =
     menus[role]?.find((m) => m[0] === section)?.[1] ??
     (section === "profile" ? "Profile & preferences" : "Overview");
@@ -315,10 +336,27 @@ export function Portal({ role: requestedRole, section }: { role: string; section
           <div className="absolute right-5 top-16 z-40 panel w-72 p-5">
             <h3 className="font-medium mb-4">Demonstration notifications</h3>
             <p className="text-xs text-muted-foreground leading-6">
-              Payment submitted for APT-1043.
-              <br />A new matching request needs attention.
-              <br />
-              Your weekly overview is ready.
+              {role === "client" ? (
+                <>
+                  Your payment for APT-1042 is {paymentStatus.toLowerCase()}.
+                  <br />Your appointment status is {appointmentStatusFromPayment(paymentStatus, sessionOutcome)}.
+                </>
+              ) : role === "psychologist" ? (
+                <>
+                  Your APT-1042 appointment is {appointmentStatusFromPayment(paymentStatus, sessionOutcome).toLowerCase()}.
+                  <br />Your next demonstration availability review is ready.
+                </>
+              ) : role === "operations" ? (
+                <>
+                  A new matching request needs attention.
+                  <br />Payment follow-ups are ready; finance handles verification.
+                </>
+              ) : (
+                <>
+                  Payment submitted for APT-1042.
+                  <br />A new matching request needs attention.
+                </>
+              )}
             </p>
             <Button variant="link" size="sm" onClick={() => setNotice(false)}>
               Mark as read
@@ -370,12 +408,22 @@ export function Portal({ role: requestedRole, section }: { role: string; section
               )}
             </div>
           </div>
-          {section === "overview" ? (
+          {!sectionAllowed ? (
+            <div className="p-8 bg-secondary">
+              <h2 className="font-display text-xl">This page is not available for this role.</h2>
+              <p className="mt-3 text-xs text-muted-foreground">
+                Demonstration visibility follows the same restrictions planned for the live service.
+              </p>
+              <Button variant="link" onClick={() => go("overview")}>
+                Return to overview
+              </Button>
+            </div>
+          ) : section === "overview" ? (
             <Overview
               role={role}
               link={link}
               onCalendar={() => setModal("Calendar")}
-              onPayment={() => go(role === "operations" ? "verification" : "payments")}
+              onPayment={() => go("payments")}
             />
           ) : ["bookings", "appointments"].includes(section) ? (
             <>
@@ -389,13 +437,25 @@ export function Portal({ role: requestedRole, section }: { role: string; section
                   </Button>
                 </div>
               </div>
-              <AppointmentTable role={role} onOpen={() => setModal("Appointment details")} />
+              <AppointmentTable
+                role={role}
+                onOpen={(id) => {
+                  setSelectedAppointment(id);
+                  setModal("Appointment details");
+                }}
+              />
               <p className="mt-4 text-[11px] text-muted-foreground">
                 Times displayed in {timezone}. Centre timezone: Asia/Karachi.
               </p>
             </>
           ) : ["payments", "verification"].includes(section) ? (
-            <Payments role={role} onReceipt={() => setModal("Demonstration receipt")} />
+            <Payments
+              role={role}
+              onReceipt={(id) => {
+                setSelectedPayment(id);
+                setModal("Demonstration receipt");
+              }}
+            />
           ) : ["psychologists", "allocation"].includes(section) ? (
             <>
               <div className="flex flex-wrap justify-between gap-3 mb-6">
@@ -467,59 +527,53 @@ export function Portal({ role: requestedRole, section }: { role: string; section
                       </tr>
                     </thead>
                     <tbody>
-                      {["01", "02", "03", "04", "05"]
-                        .filter((id) =>
-                          `Demo Client ${id}`.toLowerCase().includes(query.toLowerCase()),
+                      {clientsForRole(role)
+                        .filter((client) =>
+                          client.name.toLowerCase().includes(query.toLowerCase()),
                         )
-                        .map((id, i) => (
-                          <tr key={id}>
+                        .map((client) => {
+                          const psychologist = therapists.find(
+                            (therapist) => therapist.id === client.therapistId,
+                          );
+                          return (
+                          <tr key={client.id}>
                             <td>
                               <div className="flex gap-3 items-center">
-                                <Avatar initials={`D${i + 1}`} />
+                                <Avatar initials={client.initials} />
                                 <div>
-                                  Demo Client {id}
+                                  {client.name}
                                   <p className="text-[10px] text-muted-foreground mt-1">
-                                    Fictional record · CL-{1001 + i}
+                                    Fictional record · {client.id}
                                   </p>
                                 </div>
                               </div>
                             </td>
-                            <td>
-                              {
-                                [
-                                  "Pakistan",
-                                  "United Kingdom",
-                                  "United Arab Emirates",
-                                  "Pakistan",
-                                  "United States",
-                                ][i]
-                              }
-                            </td>
-                            <td>{therapists[i % 3]?.name}</td>
+                            <td>{client.country}</td>
+                            <td>{psychologist?.name ?? "Matching in progress"}</td>
                             <td>
                               <Status
                                 value={
-                                  section === "inquiries"
-                                    ? "New inquiry"
-                                    : i === 4
-                                      ? "Onboarding"
-                                      : "Active"
+                                  section === "inquiries" ? "New inquiry" : client.status
                                 }
                               />
                             </td>
-                            <td>{i + 1} Dec 2026</td>
+                            <td>{client.registered}</td>
                             <td>
                               <Button
                                 variant="ghost"
                                 size="icon"
-                                aria-label={`View Demo Client ${id}`}
-                                onClick={() => setModal("Demonstration client record")}
+                                aria-label={`View ${client.name}`}
+                                onClick={() => {
+                                  setSelectedClient(client.name);
+                                  setModal("Demonstration client record");
+                                }}
                               >
                                 <ArrowUpRight />
                               </Button>
                             </td>
                           </tr>
-                        ))}
+                          );
+                        })}
                     </tbody>
                   </table>
                 </div>
@@ -527,42 +581,14 @@ export function Portal({ role: requestedRole, section }: { role: string; section
             </>
           ) : ["settlements", "earnings", "reports"].includes(section) ? (
             <FinanceReports
+              role={role}
               section={section}
               onDownload={() => setModal("Export demonstration report")}
             />
           ) : section === "availability" ? (
             <Availability />
           ) : section === "sessions" ? (
-            <SectionPanel title="Completed demonstration sessions">
-              <div className="overflow-x-auto">
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th>Session</th>
-                      <th>Client</th>
-                      <th>Psychologist</th>
-                      <th>Date</th>
-                      <th>Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {appointments.slice(0, 3).map((a, i) => (
-                      <tr key={a.id}>
-                        <td>
-                          SES-{801 + i} · {a.type}
-                        </td>
-                        <td>{role === "client" ? "Demo Client 01" : a.client}</td>
-                        <td>{a.therapist}</td>
-                        <td>{i + 1} Dec 2026</td>
-                        <td>
-                          <Status value="Completed" />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </SectionPanel>
+            <SessionHistory role={role} />
           ) : section === "notes" ? (
             <SectionPanel title="Confidential session notes">
               <div className="p-8">
@@ -733,21 +759,9 @@ export function Portal({ role: requestedRole, section }: { role: string; section
               </Button>
             </form>
           ) : modal === "Demonstration receipt" ? (
-            <Receipt />
+            <Receipt paymentId={selectedPayment} />
           ) : modal === "Appointment details" ? (
-            <>
-              <Status value="Confirmed" />
-              <h3 className="text-lg mt-5 mb-3">Individual therapy · APT-1042</h3>
-              <p className="text-sm text-muted-foreground leading-7">
-                Demo Client 01 · Ayesha M.
-                <br />7 December 2026 · {appointmentTime("2026-12-07T05:00:00Z", timezone)} (
-                {timezone})<br />
-                Online · 50 minutes
-              </p>
-              <p className="mt-5 text-xs text-muted-foreground">
-                No live video meeting or clinical data is connected.
-              </p>
-            </>
+            <AppointmentDetails id={selectedAppointment} role={role} />
           ) : modal === "Filter clients" ? (
             <>
               <label className="field-label">Demonstration status</label>
@@ -771,7 +785,7 @@ export function Portal({ role: requestedRole, section }: { role: string; section
               </p>
               {modal === "Demonstration client record" && (
                 <p className="mt-5 text-xs text-muted-foreground">
-                  Administrative profile: Demo Client 01 · Pakistan · Active
+                  Administrative profile: {selectedClient} · Fictional demonstration record
                   <br />
                   Clinical history is restricted and intentionally unavailable.
                 </p>
@@ -797,60 +811,152 @@ function Overview({
   onCalendar: () => void;
   onPayment: () => void;
 }) {
-  const { currency } = useDemo();
+  const { currency, timezone, paymentStatus, sessionOutcome, reference } = useDemo();
   const admin = role === "admin";
-  const metrics = admin
+  const sharedAppointments = demonstrationAppointments(paymentStatus, sessionOutcome);
+  const rows = appointmentsForRole(role, sharedAppointments);
+  const allPayments = demonstrationPayments(paymentStatus, reference);
+  const visiblePayments = paymentsForRole(role, allPayments);
+  const current = rows.find((appointment) => appointment.id === currentAppointmentId);
+  const currentPayment = allPayments.find((payment) => payment.appointmentId === currentAppointmentId);
+  if (!current || !currentPayment) return null;
+
+  const todayRows = rows.filter((appointment) => appointment.date.startsWith("2026-12-07"));
+  const completed = rows.filter((appointment) => appointment.status === "Completed");
+  const ownSummary = financialSummary(visiblePayments);
+  const centreSummary = financialSummary(allPayments);
+  const reviewQueue = allPayments.filter((payment) =>
+    ["Payment Submitted", "Under Verification", "Rejected"].includes(payment.status),
+  );
+  const followUps = allPayments.filter((payment) =>
+    ["Awaiting Payment", "Payment Submitted", "Under Verification", "Rejected"].includes(
+      payment.status,
+    ),
+  );
+  const assignedClients = clientsForRole(role);
+  const metrics: [string, string, string, typeof Users][] = admin
     ? [
-        ["Total clients", "128", "12 new this month", Users],
-        ["Active clients", "96", "75% of registered clients", Heart],
-        ["Psychologists", "8", "6 available this week", Users],
-        ["Upcoming appointments", "24", "8 scheduled today", CalendarDays],
+        ["Total clients", String(assignedClients.length), "Fictional registered clients", Users],
+        [
+          "Active clients",
+          String(assignedClients.filter((client) => client.status === "Active").length),
+          "Centre-wide management view",
+          Heart,
+        ],
+        ["Psychologists", String(therapists.length), "Demonstration profiles", Users],
+        ["Upcoming appointments", String(todayRows.length), "Scheduled for 7 December", CalendarDays],
       ]
     : role === "client"
       ? [
-          ["Next appointment", "7 Dec", "10:00 AM · Asia/Karachi", CalendarDays],
-          ["Sessions completed", "6", "A step forward, at your pace", CircleCheck],
-          ["Payment status", "Pending", "Awaiting manual verification", CreditCard],
-          ["Your psychologist", "Ayesha M.", "Fictional demonstration profile", Heart],
+          [
+            "Next appointment",
+            appointmentDate(current.date, timezone).replace(" 2026", ""),
+            `${appointmentTime(current.date, timezone)} · ${timezone}`,
+            CalendarDays,
+          ],
+          ["Your completed sessions", String(completed.length), "Your personal history", CircleCheck],
+          ["Your payment status", paymentStatus, "Manual finance verification", CreditCard],
+          ["Your psychologist", "Ayesha M.", "Your assigned demonstration psychologist", Heart],
         ]
       : role === "psychologist"
         ? [
-            ["Today’s appointments", "4", "Next session at 10:00 AM", CalendarDays],
-            ["Assigned clients", "18", "2 new this month", Users],
-            ["Completed sessions", "42", "This month", CircleCheck],
-            ["Unsettled earnings", money(42000, currency), "Next settlement: 15 Dec", Wallet],
+            ["Your appointments today", String(todayRows.length), "Ayesha M. only", CalendarDays],
+            ["Your assigned clients", String(assignedClients.length), "Your practice only", Users],
+            ["Your completed sessions", String(completed.length), "Your session history", CircleCheck],
+            [
+              "Your unsettled fees",
+              money(ownSummary.settlementsPending, currency),
+              "Your settlements only",
+              Wallet,
+            ],
           ]
         : [
-            ["New inquiries", "12", "4 received today", Mail],
-            ["Onboarding clients", "7", "3 awaiting assistance", Users],
-            ["Matching requests", "3", "Ready for allocation", Heart],
-            ["Payment follow-ups", "8", "Manual verification needed", CreditCard],
+            ["New inquiries", "5", "Operational demonstrations", Mail],
+            [
+              "Onboarding clients",
+              String(assignedClients.filter((client) => client.status === "Onboarding").length),
+              "Registration assistance",
+              Users,
+            ],
+            ["Matching requests", "1", "Ready for allocation", Heart],
+            ["Payment follow-ups", String(followUps.length), "Finance/admin verifies", CreditCard],
           ];
+
+  const bottomCards: [typeof Users, string, string][] = admin
+    ? [
+        [CircleCheck, "Completed sessions", `${completed.length} in shared demo records`],
+        [
+          Wallet,
+          "Psychologist settlements",
+          `${money(centreSummary.settlementsPending, currency)} pending`,
+        ],
+        [Users, "Client registrations", `${assignedClients.length} fictional records`],
+      ]
+    : role === "psychologist"
+      ? [
+          [CircleCheck, "Your completed sessions", `${completed.length} in your history`],
+          [
+            Wallet,
+            "Your pending settlement",
+            money(ownSummary.settlementsPending, currency),
+          ],
+          [Users, "Your assigned clients", `${assignedClients.length} clients`],
+        ]
+      : role === "client"
+        ? [
+            [CircleCheck, "Your session history", `${completed.length} completed`],
+            [FileText, "Your receipts", `${visiblePayments.length} payment records`],
+            [Heart, "Personal progress", "Clinician-led goals stay private"],
+          ]
+        : [
+            [Users, "Onboarding", `${assignedClients.length} operational profiles`],
+            [CreditCard, "Payment follow-ups", `${followUps.length} need contact`],
+            [LifeBuoy, "Support", "4 demonstration requests"],
+          ];
+
   return (
     <>
       <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
-        {metrics.map(([label, value, hint, I]) => {
-          const Icon = I as typeof Users;
-          return (
-            <div className="metric" key={String(label)}>
-              <div className="flex justify-between items-center">
-                <span className="text-xs text-muted-foreground">{String(label)}</span>
-                <Icon className="text-sage" size={17} strokeWidth={1.6} />
-              </div>
-              <p className={`metric-value ${String(value).length > 10 ? "text-xl" : ""}`}>
-                {String(value)}
-              </p>
-              <p className="text-[10px] text-muted-foreground flex items-center gap-1.5">
-                {admin && <ArrowUpRight size={11} className="text-sage" />}
-                {String(hint)}
-              </p>
+        {metrics.map(([label, value, hint, Icon]) => (
+          <div className="metric" key={label}>
+            <div className="flex justify-between items-center">
+              <span className="text-xs text-muted-foreground">{label}</span>
+              <Icon className="text-sage" size={17} strokeWidth={1.6} />
             </div>
-          );
-        })}
+            <p className={`metric-value ${value.length > 10 ? "text-xl" : ""}`}>{value}</p>
+            <p className="text-[10px] text-muted-foreground flex items-center gap-1.5">
+              {admin && <ArrowUpRight size={11} className="text-sage" />}
+              {hint}
+            </p>
+          </div>
+        ))}
       </div>
+
       <div className="grid xl:grid-cols-[1.65fr_1fr] gap-6 mb-6">
-        {admin || role === "psychologist" ? (
+        {admin ? (
           <RevenueChart />
+        ) : role === "psychologist" ? (
+          <SectionPanel title="Your upcoming appointments" action={link("appointments", "View all")}>
+            <div className="p-5 space-y-4">
+              {todayRows.map((appointment) => (
+                <div
+                  key={appointment.id}
+                  className="flex items-center justify-between gap-4 border-b border-border pb-4 last:border-0"
+                >
+                  <div className="flex items-center gap-3">
+                    <Avatar initials={appointment.initials} />
+                    <div>
+                      <p className="text-xs font-medium">{appointment.client}</p>
+                      <p className="text-[10px] text-muted-foreground mt-1">
+                        {appointment.id} · {appointmentTime(appointment.date, timezone)}
+                      </p>
+                    </div>
+                  </div>
+                  <Status value={appointment.status} />
+                </div>
+              ))}
+            </div>
+          </SectionPanel>
         ) : (
           <SectionPanel title={role === "client" ? "Your next conversation" : "Today’s priorities"}>
             <div className="p-6">
@@ -861,30 +967,35 @@ function Overview({
                     <div>
                       <h3 className="font-medium">Ayesha M.</h3>
                       <p className="text-xs text-muted-foreground mt-1">
-                        Individual therapy · Online
+                        {current.type} · Online
                       </p>
                     </div>
-                    <Status value="Confirmed" />
+                    <Status value={current.status} />
                   </div>
-                  <h3 className="font-display text-2xl mb-2">Monday, 7 December</h3>
+                  <h3 className="font-display text-2xl mb-2">
+                    {appointmentDate(current.date, timezone)}
+                  </h3>
                   <p className="text-muted-foreground text-xs">
-                    10:00 AM · Asia/Karachi · 50 minutes
+                    {appointmentTime(current.date, timezone)} · {timezone} · 50 minutes
+                  </p>
+                  <p className="text-[10px] text-muted-foreground mt-2">
+                    Centre time: {appointmentTime(current.date, centreTimezone)} · {centreTimezone}
                   </p>
                   <div className="mt-6">{link("appointments", "View appointment")}</div>
                 </>
               ) : (
                 <div className="space-y-5">
                   {[
-                    ["3", "Psychologist matching requests", "allocation"],
-                    ["8", "Payments awaiting attention", "verification"],
+                    ["1", "Psychologist matching requests", "allocation"],
+                    [String(followUps.length), "Payment follow-ups", "payments"],
                     ["4", "Client support requests", "support"],
-                  ].map(([n, t, s]) => (
-                    <div key={t} className="flex justify-between items-center gap-3">
+                  ].map(([number, text, target]) => (
+                    <div key={text} className="flex justify-between items-center gap-3">
                       <span className="text-xs flex gap-3 items-center">
-                        <span className="icon-tile w-8 h-8 font-medium">{n}</span>
-                        {t}
+                        <span className="icon-tile w-8 h-8 font-medium">{number}</span>
+                        {text}
                       </span>
-                      {link(s ?? "overview", "Review")}
+                      {link(target ?? "overview", "Review")}
                     </div>
                   ))}
                 </div>
@@ -892,60 +1003,111 @@ function Overview({
             </div>
           </SectionPanel>
         )}
+
         <SectionPanel
           title={
             admin
               ? "Payment verification"
               : role === "psychologist"
                 ? "Your practice at a glance"
-                : "Payment overview"
+                : role === "client"
+                  ? "Your payment overview"
+                  : "Payment follow-ups"
           }
-          action={link(role === "operations" ? "verification" : "payments", "View all")}
+          action={link(role === "psychologist" ? "earnings" : "payments", "View all")}
         >
           <div className="p-5">
-            <div className="flex gap-3 items-start p-4 bg-warning-light rounded-md mb-5">
-              <span className="icon-tile w-8 h-8 bg-warning-light text-warning">
-                <CreditCard size={17} />
-              </span>
-              <div>
-                <p className="text-sm font-medium text-warning">
-                  {role === "client" ? "Payment awaiting review" : "8 payments need your attention"}
+            {role === "psychologist" ? (
+              <div className="space-y-4 text-xs">
+                <p className="flex justify-between border-b border-border pb-3">
+                  <span className="text-muted-foreground">Your agreed fees</span>
+                  <span>{money(ownSummary.psychologistFees, currency)}</span>
                 </p>
-                <p className="text-[10px] text-warning mt-1">
-                  Submitted bank transfers · manual review
+                <p className="flex justify-between border-b border-border pb-3">
+                  <span className="text-muted-foreground">Settled to you</span>
+                  <span>{money(ownSummary.settlementsPaid, currency)}</span>
+                </p>
+                <p className="flex justify-between">
+                  <span className="text-muted-foreground">Pending settlement</span>
+                  <span>{money(ownSummary.settlementsPending, currency)}</span>
+                </p>
+                <p className="text-[10px] text-muted-foreground leading-5">
+                  Only Ayesha M.’s fictional earnings and settlements appear here.
                 </p>
               </div>
-            </div>
-            {[
-              ["Demo Client 02", "PKR 4,500", "Payment Submitted"],
-              ["Demo Client 06", "USD 18.00", "Under Verification"],
-              ["Demo Client 09", "PKR 5,000", "Payment Submitted"],
-            ]
-              .slice(0, role === "client" ? 1 : 3)
-              .map(([name, amount, status]) => (
-                <div
-                  key={name}
-                  className="flex justify-between items-center gap-3 py-3 border-b border-border last:border-0"
-                >
+            ) : role === "client" ? (
+              <>
+                <div className="flex gap-3 items-start p-4 bg-warning-light rounded-md mb-5">
+                  <span className="icon-tile w-8 h-8 bg-warning-light text-warning">
+                    <CreditCard size={17} />
+                  </span>
                   <div>
-                    <p className="text-xs font-medium">{name}</p>
-                    <p className="text-[10px] text-muted-foreground mt-1">{status}</p>
+                    <p className="text-sm font-medium text-warning">{paymentStatus}</p>
+                    <p className="text-[10px] text-warning mt-1">
+                      Your appointment: {current.status}
+                    </p>
                   </div>
-                  <span className="text-xs">{amount}</span>
                 </div>
-              ))}
-            <Button variant="outline" size="sm" className="w-full mt-4" onClick={onPayment}>
-              Open {role === "client" ? "payment details" : "verification queue"} <ArrowRight />
-            </Button>
+                <div className="flex justify-between items-center gap-3 py-3">
+                  <div>
+                    <p className="text-xs font-medium">{current.id}</p>
+                    <p className="text-[10px] text-muted-foreground mt-1">Your bank transfer</p>
+                  </div>
+                  <span className="text-xs">{originalPaymentAmount(currentPayment)}</span>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="flex gap-3 items-start p-4 bg-warning-light rounded-md mb-5">
+                  <span className="icon-tile w-8 h-8 bg-warning-light text-warning">
+                    <CreditCard size={17} />
+                  </span>
+                  <div>
+                    <p className="text-sm font-medium text-warning">
+                      {admin
+                        ? `${reviewQueue.length} payments need finance review`
+                        : `${followUps.length} payments need follow-up`}
+                    </p>
+                    <p className="text-[10px] text-warning mt-1">
+                      {admin ? "Authorised manual review" : "Confirmation remains finance/admin only"}
+                    </p>
+                  </div>
+                </div>
+                {(admin ? reviewQueue : followUps).slice(0, 3).map((payment) => {
+                  const appointment = sharedAppointments.find(
+                    (item) => item.id === payment.appointmentId,
+                  );
+                  return (
+                    <div
+                      key={payment.id}
+                      className="flex justify-between items-center gap-3 py-3 border-b border-border last:border-0"
+                    >
+                      <div>
+                        <p className="text-xs font-medium">{appointment?.client}</p>
+                        <p className="text-[10px] text-muted-foreground mt-1">{payment.status}</p>
+                      </div>
+                      <span className="text-xs">{originalPaymentAmount(payment)}</span>
+                    </div>
+                  );
+                })}
+              </>
+            )}
+            {role !== "psychologist" && (
+              <Button variant="outline" size="sm" className="w-full mt-4" onClick={onPayment}>
+                Open {role === "client" ? "my payment details" : admin ? "verification" : "follow-ups"}
+                <ArrowRight />
+              </Button>
+            )}
           </div>
         </SectionPanel>
       </div>
+
       <div className="grid xl:grid-cols-[1.65fr_1fr] gap-6">
         <SectionPanel
-          title={role === "client" ? "Your appointments" : "Today’s appointments"}
-          action={link(role === "client" ? "appointments" : "bookings", "View all")}
+          title={role === "client" ? "Your appointments" : role === "psychologist" ? "Your appointments today" : "Today’s appointments"}
+          action={link(role === "client" || role === "psychologist" ? "appointments" : "bookings", "View all")}
         >
-          <AppointmentTable role={role} compact />
+          <AppointmentTable role={role} compact rows={role === "client" ? rows : todayRows} />
         </SectionPanel>
         <SectionPanel
           title="Appointment calendar"
@@ -960,44 +1122,46 @@ function Overview({
             </Button>
           }
         >
-          <MiniCalendar compact />
+          <MiniCalendar compact appointmentCount={todayRows.length} />
         </SectionPanel>
       </div>
+
       <div className="grid md:grid-cols-3 gap-5 mt-6">
-        {[
-          [CircleCheck, "Completed sessions", "186 this month"],
-          [Wallet, "Psychologist settlements", money(168000, currency) + " pending"],
-          [Users, "Client registrations", "12 new this month"],
-        ].map(([I, t, v]) => {
-          const Icon = I as typeof Users;
-          return (
-            <div key={String(t)} className="flex gap-4 items-center p-5 border-t border-border">
-              <span className="icon-tile w-10 h-10">
-                <Icon size={18} />
-              </span>
-              <div>
-                <p className="text-xs text-muted-foreground">{String(t)}</p>
-                <p className="text-sm font-medium mt-1">{String(v)}</p>
-              </div>
+        {bottomCards.map(([Icon, title, value]) => (
+          <div key={title} className="flex gap-4 items-center p-5 border-t border-border">
+            <span className="icon-tile w-10 h-10">
+              <Icon size={18} />
+            </span>
+            <div>
+              <p className="text-xs text-muted-foreground">{title}</p>
+              <p className="text-sm font-medium mt-1">{value}</p>
             </div>
-          );
-        })}
+          </div>
+        ))}
       </div>
     </>
   );
 }
+
 function RevenueChart() {
-  const { currency } = useDemo();
+  const { currency, paymentStatus, reference } = useDemo();
   const [period, setPeriod] = useState("This month");
+  const records = demonstrationPayments(paymentStatus, reference).filter((payment) =>
+    period === "This month"
+      ? !payment.paymentDate.includes("November")
+      : payment.paymentDate.includes("November"),
+  );
+  const summary = financialSummary(records);
+
   return (
     <SectionPanel
-      title="Revenue overview"
+      title="Centre revenue overview"
       action={
         <select
           className="text-[10px] text-muted-foreground bg-transparent outline-none"
           aria-label="Revenue period"
           value={period}
-          onChange={(e) => setPeriod(e.target.value)}
+          onChange={(event) => setPeriod(event.target.value)}
         >
           <option>This month</option>
           <option>Last month</option>
@@ -1005,19 +1169,17 @@ function RevenueChart() {
       }
     >
       <div className="p-5">
-        <div className="flex items-start justify-between">
+        <div className="flex items-start justify-between gap-4">
           <div>
-            <p className="text-2xl font-semibold">
-              {money(period === "This month" ? 486000 : 432000, currency)}
-            </p>
+            <p className="text-2xl font-semibold">{money(summary.clientPayments, currency)}</p>
             <p className="text-[10px] text-muted-foreground mt-2">
-              <span className="text-sage">↗ 12.5%</span> compared to previous period
+              Confirmed / Paid records · {period.toLowerCase()}
             </p>
           </div>
           <div className="flex gap-3 text-[9px] text-muted-foreground">
             <span className="flex items-center gap-1">
               <span className="size-1.5 bg-primary rounded-full" />
-              Revenue
+              Client payments
             </span>
             <span className="flex items-center gap-1">
               <span className="size-1.5 bg-secondary rounded-full" />
@@ -1027,25 +1189,25 @@ function RevenueChart() {
         </div>
         <div className="flex gap-3 mt-5">
           <div className="text-[9px] text-muted-foreground flex flex-col justify-between h-[132px] pt-1">
-            <span>150k</span>
-            <span>100k</span>
-            <span>50k</span>
+            <span>100%</span>
+            <span>75%</span>
+            <span>50%</span>
             <span>0</span>
           </div>
           <div className="flex-1 min-w-0 chart-grid">
             <div className="flex justify-around">
-              {[70, 95, 85, 125, 110, 140].map((n, i) => (
-                <div key={i} className="text-center">
+              {[70, 95, 85, 125, 110, 140].map((value, index) => (
+                <div key={index} className="text-center">
                   <div className="bar-track justify-center">
                     <div
-                      className={`revenue-bar ${n > 120 ? "h-[120px]" : n > 100 ? "h-[100px]" : n > 80 ? "h-[80px]" : "h-[60px]"}`}
+                      className={`revenue-bar ${value > 120 ? "h-[120px]" : value > 100 ? "h-[100px]" : value > 80 ? "h-[80px]" : "h-[60px]"}`}
                     />
                     <div
-                      className={`revenue-bar revenue-bar-secondary ${n > 120 ? "h-[85px]" : n > 100 ? "h-[65px]" : n > 80 ? "h-[50px]" : "h-[40px]"}`}
+                      className={`revenue-bar revenue-bar-secondary ${value > 120 ? "h-[85px]" : value > 100 ? "h-[65px]" : value > 80 ? "h-[50px]" : "h-[40px]"}`}
                     />
                   </div>
                   <p className="text-[9px] text-muted-foreground mt-3">
-                    {["Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][i]}
+                    {["Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][index]}
                   </p>
                 </div>
               ))}
@@ -1054,41 +1216,29 @@ function RevenueChart() {
         </div>
         <div className="flex justify-between border-t border-border pt-4 mt-5 text-[10px] text-muted-foreground">
           <span>Reporting currency: {currency}</span>
-          <span>Demonstration amounts</span>
+          <span>Psychologist fees: {money(summary.psychologistFees, currency)}</span>
         </div>
       </div>
     </SectionPanel>
   );
 }
+
 function AppointmentTable({
   role,
   compact = false,
   onOpen,
+  rows: suppliedRows,
 }: {
   role: string;
   compact?: boolean;
-  onOpen?: () => void;
+  onOpen?: (id: string) => void;
+  rows?: Appointment[];
 }) {
-  const { timezone, booked, paymentStatus } = useDemo();
-  let rows =
-    role === "client"
-      ? appointments.slice(0, 1)
-      : role === "psychologist"
-        ? appointments.filter((a) => a.therapist === "Ayesha M.")
-        : appointments;
-  if (booked && role === "client")
-    rows = [
-      {
-        id: "APT-DEMO",
-        client: "Demo Client 05",
-        initials: "D5",
-        therapist: "Matching requested",
-        date: "2026-12-07T05:00:00Z",
-        type: "Initial consultation",
-        status: bookingStatus(paymentStatus),
-      },
-      ...rows,
-    ];
+  const { timezone, paymentStatus, sessionOutcome, reference } = useDemo();
+  const sharedAppointments = demonstrationAppointments(paymentStatus, sessionOutcome);
+  const rows = suppliedRows ?? appointmentsForRole(role, sharedAppointments);
+  const payments = demonstrationPayments(paymentStatus, reference);
+
   return (
     <div className="overflow-x-auto">
       <table className="data-table">
@@ -1096,63 +1246,194 @@ function AppointmentTable({
           <tr>
             <th>{role === "client" ? "Psychologist" : "Client"}</th>
             {!compact && <th>Appointment</th>}
-            <th>{role === "client" ? "Date & time" : "Time"}</th>
-            <th>Status</th>
+            <th>Date & time</th>
+            <th>Appointment status</th>
+            {!compact && <th>Payment status</th>}
             {!compact && <th />}
           </tr>
         </thead>
         <tbody>
-          {rows.map((a) => (
-            <tr key={a.id}>
-              <td>
-                <div className="flex gap-3 items-center">
-                  <Avatar initials={role === "client" ? "AM" : a.initials} />
-                  <div>
-                    <p className="font-medium">{role === "client" ? a.therapist : a.client}</p>
-                    <p className="text-[10px] text-muted-foreground mt-1">
-                      {role === "client" ? a.type : a.therapist}
-                    </p>
+          {rows.map((appointment) => {
+            const payment = payments.find((record) => record.appointmentId === appointment.id);
+            return (
+              <tr key={appointment.id}>
+                <td>
+                  <div className="flex gap-3 items-center">
+                    <Avatar initials={role === "client" ? "AM" : appointment.initials} />
+                    <div>
+                      <p className="font-medium">
+                        {role === "client" ? appointment.therapist : appointment.client}
+                      </p>
+                      <p className="text-[10px] text-muted-foreground mt-1">
+                        {role === "client" ? appointment.type : appointment.therapist}
+                      </p>
+                    </div>
                   </div>
-                </div>
-              </td>
-              {!compact && (
-                <td>
-                  <p>{a.type}</p>
-                  <p className="text-[10px] text-muted-foreground mt-1">{a.id} · Online</p>
                 </td>
-              )}
-              <td>
-                {role === "client" && (
-                  <p className="text-[10px] text-muted-foreground mb-1">7 Dec 2026</p>
+                {!compact && (
+                  <td>
+                    <p>{appointment.type}</p>
+                    <p className="text-[10px] text-muted-foreground mt-1">
+                      {appointment.id} · Online
+                    </p>
+                  </td>
                 )}
-                {appointmentTime(a.date, timezone)}
-                <p className="text-[9px] text-muted-foreground mt-1">
-                  {timezone.split("/").at(-1)}
-                </p>
-              </td>
-              <td>
-                <Status value={a.status} />
-              </td>
-              {!compact && (
                 <td>
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    aria-label={`View appointment ${a.id}`}
-                    onClick={onOpen}
-                  >
-                    <ArrowUpRight />
-                  </Button>
+                  <p className="text-[10px] text-muted-foreground mb-1">
+                    {appointmentDate(appointment.date, timezone)}
+                  </p>
+                  {appointmentTime(appointment.date, timezone)}
+                  <p className="text-[9px] text-muted-foreground mt-1">{timezone}</p>
                 </td>
-              )}
-            </tr>
-          ))}
+                <td>
+                  <Status value={appointment.status} />
+                </td>
+                {!compact && (
+                  <td>
+                    <Status value={payment?.status ?? "Awaiting Payment"} />
+                  </td>
+                )}
+                {!compact && (
+                  <td>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      aria-label={`View appointment ${appointment.id}`}
+                      onClick={() => onOpen?.(appointment.id)}
+                    >
+                      <ArrowUpRight />
+                    </Button>
+                  </td>
+                )}
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>
   );
 }
-function MiniCalendar({ compact = false }: { compact?: boolean }) {
+
+function AppointmentDetails({ id, role }: { id: string; role: string }) {
+  const {
+    timezone,
+    paymentStatus,
+    sessionOutcome,
+    setSessionOutcome,
+    reference,
+  } = useDemo();
+  const appointment = demonstrationAppointments(paymentStatus, sessionOutcome).find(
+    (item) => item.id === id,
+  );
+  const payment = demonstrationPayments(paymentStatus, reference).find(
+    (item) => item.appointmentId === id,
+  );
+  if (!appointment) return <p>This demonstration appointment is unavailable.</p>;
+  const isCurrent = id === currentAppointmentId;
+
+  return (
+    <div>
+      <div className="flex flex-wrap gap-2">
+        <Status value={appointment.status} />
+        <Status value={payment?.status ?? "Awaiting Payment"} />
+      </div>
+      <h3 className="text-lg mt-5 mb-3">
+        {appointment.type} · {appointment.id}
+      </h3>
+      <p className="text-sm text-muted-foreground leading-7">
+        {role === "client" ? "Your appointment" : appointment.client} · {appointment.therapist}
+        <br />
+        {appointmentDate(appointment.date, timezone)} · {appointmentTime(appointment.date, timezone)} ({timezone})
+        <br />
+        Centre time: {appointmentTime(appointment.date, centreTimezone)} · {centreTimezone}
+        <br />
+        Online · 50 minutes
+      </p>
+      <div className="mt-5 p-4 bg-muted rounded-md text-xs leading-6">
+        Payment and appointment status are connected, but session completion is recorded separately.
+      </div>
+      {canRecordSessionOutcome(role) && isCurrent && (
+        <label className="block mt-5">
+          <span className="field-label">Authorised session outcome · demonstration</span>
+          <select
+            className="field"
+            aria-label="Session outcome"
+            value={sessionOutcome}
+            disabled={paymentStatus !== "Confirmed / Paid"}
+            onChange={(event) => {
+              const outcome = sessionOutcomes.find((item) => item === event.target.value);
+              if (outcome) setSessionOutcome(outcome as SessionOutcome);
+            }}
+          >
+            {sessionOutcomes.map((outcome) => (
+              <option key={outcome}>{outcome}</option>
+            ))}
+          </select>
+          <span className="block text-[10px] text-muted-foreground mt-2">
+            {paymentStatus === "Confirmed / Paid"
+              ? "Recording Completed changes the appointment only; it does not change the payment."
+              : "Confirm payment before recording a session outcome."}
+          </span>
+        </label>
+      )}
+      <p className="mt-5 text-xs text-muted-foreground">
+        No live video meeting or clinical data is connected.
+      </p>
+    </div>
+  );
+}
+
+function SessionHistory({ role }: { role: string }) {
+  const { timezone, paymentStatus, sessionOutcome } = useDemo();
+  const rows = appointmentsForRole(
+    role,
+    demonstrationAppointments(paymentStatus, sessionOutcome),
+  ).filter((appointment) => appointment.status === "Completed");
+
+  return (
+    <SectionPanel title={role === "client" ? "Your completed sessions" : "Completed demonstration sessions"}>
+      <div className="overflow-x-auto">
+        <table className="data-table">
+          <thead>
+            <tr>
+              <th>Session</th>
+              <th>{role === "client" ? "Your record" : "Client"}</th>
+              <th>Psychologist</th>
+              <th>Date</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((appointment) => (
+              <tr key={appointment.id}>
+                <td>
+                  SES-{appointment.id.replace("APT-", "")} · {appointment.type}
+                </td>
+                <td>{appointment.client}</td>
+                <td>{appointment.therapist}</td>
+                <td>{appointmentDate(appointment.date, timezone)}</td>
+                <td>
+                  <Status value="Completed" />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {rows.length === 0 && (
+          <p className="p-6 text-xs text-muted-foreground">No completed sessions in this demonstration view.</p>
+        )}
+      </div>
+    </SectionPanel>
+  );
+}
+
+function MiniCalendar({
+  compact = false,
+  appointmentCount = 4,
+}: {
+  compact?: boolean;
+  appointmentCount?: number;
+}) {
   const [selected, setSelected] = useState(7);
   const [month, setMonth] = useState(12);
   return (
@@ -1211,138 +1492,187 @@ function MiniCalendar({ compact = false }: { compact?: boolean }) {
         </p>
         <p className="text-[11px] mt-3">
           {selected === 7 && month === 12
-            ? "4 appointments · 7 December"
+            ? `${appointmentCount} appointments · 7 December`
             : "No demonstration appointments on this day"}
         </p>
       </div>
     </div>
   );
 }
-function Payments({ role, onReceipt }: { role: string; onReceipt: () => void }) {
-  const { currency, paymentStatus, setPaymentStatus, reference, setReference } = useDemo();
+function Payments({
+  role,
+  onReceipt,
+}: {
+  role: string;
+  onReceipt: (paymentId: string) => void;
+}) {
+  const {
+    currency,
+    paymentStatus,
+    setPaymentStatus,
+    sessionOutcome,
+    reference,
+    setReference,
+  } = useDemo();
   const [result, setResult] = useState("");
   const [status, setStatus] = useState(paymentStatus);
-  const canVerify = role === "admin";
+  const allPayments = demonstrationPayments(paymentStatus, reference);
+  const visiblePayments = paymentsForRole(role, allPayments);
+  const sharedAppointments = demonstrationAppointments(paymentStatus, sessionOutcome);
+  const payment = allPayments.find((record) => record.appointmentId === currentAppointmentId);
+  const appointment = sharedAppointments.find((item) => item.id === currentAppointmentId);
+  if (!payment || !appointment) return null;
+
+  if (role === "operations") {
+    return <OperationsPayments payments={visiblePayments} appointments={sharedAppointments} />;
+  }
+
+  const summary = financialSummary(role === "client" ? visiblePayments : allPayments);
+  const pendingPayments = allPayments.filter((record) =>
+    ["Payment Submitted", "Under Verification"].includes(record.status),
+  );
+  const details: [string, string][] = [
+    ["Client", appointment.client],
+    ["Assigned psychologist", appointment.therapist],
+    ["Appointment", appointment.id],
+    ["Original payment", originalPaymentAmount(payment)],
+    ["PKR equivalent", money(payment.pkrEquivalent, "PKR")],
+    ["Exchange rate used", exchangeRateLabel(payment)],
+    ["Payment date", payment.paymentDate],
+    ["Transaction reference", reference || "Not yet submitted"],
+    ["Refund amount", money(payment.refundAmount, "PKR")],
+    [
+      "Verified by",
+      paymentStatus === "Confirmed / Paid"
+        ? "Demo finance manager · 7 Dec 2026"
+        : "Not verified",
+    ],
+  ];
+  if (role === "admin") {
+    details.push(
+      ["Psychologist’s agreed fee", money(payment.psychologistFee, currency)],
+      ["Centre’s share", money(payment.centreShare, currency)],
+      ["Psychologist settlement", payment.settlementStatus],
+    );
+  }
+
+  const metrics: [string, string][] =
+    role === "client"
+      ? [
+          ["Your payment records", String(visiblePayments.length)],
+          ["Current original payment", originalPaymentAmount(payment)],
+          ["Current appointment", appointment.status],
+        ]
+      : [
+          ["Submitted payments", String(pendingPayments.length)],
+          [
+            "Pending verification",
+            money(
+              pendingPayments.reduce((total, record) => total + record.pkrEquivalent, 0),
+              currency,
+            ),
+          ],
+          ["Confirmed in shared records", money(summary.clientPayments, currency)],
+        ];
+
   return (
     <>
       <div className="grid sm:grid-cols-3 gap-5 mb-6">
-        {[
-          ["Submitted payments", "8"],
-          ["Pending verification", money(38500, currency)],
-          ["Confirmed this month", money(486000, currency)],
-        ].map(([t, v]) => (
-          <div className="metric" key={t}>
-            <p className="text-xs text-muted-foreground">{t}</p>
-            <p className="metric-value">{v}</p>
+        {metrics.map(([label, value]) => (
+          <div className="metric" key={label}>
+            <p className="text-xs text-muted-foreground">{label}</p>
+            <p className="metric-value text-2xl">{value}</p>
           </div>
         ))}
       </div>
       <div className="grid xl:grid-cols-[1.6fr_1fr] gap-6">
-        <SectionPanel
-          title="Bank transfer · DEMO-PAY-1043"
-          action={<Status value={paymentStatus} />}
-        >
+        <SectionPanel title={`Bank transfer · ${payment.id}`} action={<Status value={paymentStatus} />}>
           <div className="p-6">
             <div className="grid sm:grid-cols-2 gap-6 text-xs mb-6">
-              {[
-                ["Client", "Demo Client 02"],
-                ["Appointment", "APT-1043"],
-                ["Original amount", "PKR 4,500"],
-                ["PKR equivalent", "PKR 4,500"],
-                ["Exchange rate used", "1 PKR = 1 PKR"],
-                ["Payment date", "6 December 2026"],
-                ["Transaction reference", reference || "Not yet submitted"],
-                [
-                  "Verification",
-                  paymentStatus === "Confirmed / Paid"
-                    ? "Demo finance manager · 7 Dec 2026"
-                    : "Not verified",
-                ],
-              ].map(([t, v]) => (
-                <div key={t}>
-                  <p className="text-muted-foreground text-[10px] mb-2">{t}</p>
-                  <p>{v}</p>
+              {details.map(([label, value]) => (
+                <div key={label}>
+                  <p className="text-muted-foreground text-[10px] mb-2">{label}</p>
+                  <p>{value}</p>
                 </div>
               ))}
             </div>
             <div className="bg-muted rounded-md p-4 mb-5">
               <p className="text-xs font-medium mb-2">
-                Booking status: {bookingStatus(paymentStatus)}
+                Appointment status: {appointment.status}
               </p>
               <p className="text-[11px] text-muted-foreground leading-6">
                 {paymentStatus === "Awaiting Payment"
-                  ? "Payment instructions are available below."
+                  ? "Payment instructions are available. The appointment is not confirmed."
                   : paymentStatus === "Payment Submitted"
-                    ? "Demonstration notification queued for finance review."
+                    ? "Proof submission does not mark the payment paid. Finance review is required."
                     : paymentStatus === "Under Verification"
-                      ? "The appointment remains pending until authorised manual confirmation."
+                      ? "The appointment remains awaiting payment until authorised manual confirmation."
                       : paymentStatus === "Confirmed / Paid"
-                        ? "Demonstration appointment confirmed. Confirmation notifications previewed for the client and psychologist."
+                        ? appointment.status === "Confirmed"
+                          ? "Authorised confirmation has triggered the booking confirmation preview. Session completion remains separate."
+                          : "Payment is confirmed. The session outcome is recorded separately."
                         : paymentStatus === "Rejected"
-                          ? "The client must check the transaction reference and resubmit their demonstration payment details."
-                          : "The demonstration financial record is refunded and the booking is cancelled."}
+                          ? "Payment is rejected, not paid. The client must check the reference and resubmit demonstration details."
+                          : "The payment is refunded and the appointment is cancelled."}
               </p>
             </div>
-            {canVerify ? (
+            {canVerifyPayments(role) ? (
               <form
                 className="space-y-4"
-                onSubmit={(e) => {
-                  e.preventDefault();
+                onSubmit={(event) => {
+                  event.preventDefault();
                   setPaymentStatus(status);
                   setResult(
-                    `Demonstration payment updated to ${status}. Booking: ${bookingStatus(status)}.`,
+                    `Demonstration payment updated to ${status}. Appointment: ${appointmentStatusFromPayment(status)}.`,
                   );
                 }}
               >
                 <label>
-                  <span className="field-label">
-                    Manual finance verification · demonstration only
-                  </span>
+                  <span className="field-label">Authorised finance/admin simulation</span>
                   <select
                     aria-label="Payment status"
                     className="field"
                     value={status}
-                    onChange={(e) => {
-                      const s = paymentStatuses.find((s) => s === e.target.value);
-                      if (s) setStatus(s);
+                    onChange={(event) => {
+                      const next = paymentStatuses.find((item) => item === event.target.value);
+                      if (next) setStatus(next);
                     }}
                   >
-                    {paymentStatuses.map((s) => (
-                      <option key={s}>{s}</option>
+                    {paymentStatuses.map((item) => (
+                      <option key={item}>{item}</option>
                     ))}
                   </select>
                 </label>
                 <Button type="submit">
                   <Check />
-                  Update demonstration status
+                  Update demonstration payment
                 </Button>
                 <p className="text-[10px] text-muted-foreground">
-                  Admin simulation only. Real financial authorisation is not connected.
+                  Only this admin simulation can mark Confirmed / Paid. No real financial authorisation is connected.
                 </p>
               </form>
-            ) : role === "client" ? (
+            ) : (
               <form
                 className="space-y-4"
-                onSubmit={(e) => {
-                  e.preventDefault();
+                onSubmit={(event) => {
+                  event.preventDefault();
                   setPaymentStatus("Payment Submitted");
                   setResult(
-                    "Demonstration reference submitted for finance review. No payment was verified.",
+                    "Your demonstration reference was submitted for finance review. Payment and appointment remain unconfirmed.",
                   );
                 }}
               >
                 <label>
-                  <span className="field-label">Demonstration transaction reference</span>
+                  <span className="field-label">Your demonstration transaction reference</span>
                   <input
                     className="field"
                     required
                     value={reference}
-                    onChange={(e) => setReference(e.target.value)}
+                    onChange={(event) => setReference(event.target.value)}
                   />
                 </label>
                 <p className="text-[11px] text-muted-foreground">
-                  Proof uploads will be available after secure storage is connected. Do not upload
-                  real bank documents.
+                  Proof uploads require secure storage in a later milestone. Do not upload real bank documents.
                 </p>
                 <Button
                   type="submit"
@@ -1351,20 +1681,20 @@ function Payments({ role, onReceipt }: { role: string; onReceipt: () => void }) 
                   Submit demonstration reference <ArrowRight />
                 </Button>
               </form>
-            ) : (
-              <p className="text-xs text-muted-foreground">
-                Operations can follow up and review the queue. Payment confirmation is reserved for
-                authorised finance/admin users in the future live system.
-              </p>
             )}
             {result && (
               <p role="status" className="text-primary text-xs mt-4 leading-6">
                 {result}
               </p>
             )}
-            <Button variant="outline" className="mt-6" size="sm" onClick={onReceipt}>
+            <Button
+              variant="outline"
+              className="mt-6"
+              size="sm"
+              onClick={() => onReceipt(payment.id)}
+            >
               <FileText />
-              Preview receipt
+              Preview {role === "client" ? "my receipt" : "receipt"}
             </Button>
           </div>
         </SectionPanel>
@@ -1376,14 +1706,13 @@ function Payments({ role, onReceipt }: { role: string; onReceipt: () => void }) 
               </span>
               <h3 className="font-display text-xl">Bank transfer</h3>
               <p className="text-xs text-muted-foreground leading-7">
-                Bank and account details will be added after the centre confirms them. There is no
-                payable account in this prototype.
+                Bank and account details will be added after the centre confirms them. There is no payable account in this prototype.
               </p>
               <div className="border-y border-border py-4 text-xs">
-                <p className="text-muted-foreground mb-2">Demonstration amount</p>
-                <p className="font-medium">{money(4500, currency)}</p>
+                <p className="text-muted-foreground mb-2">Original demonstration amount</p>
+                <p className="font-medium">{originalPaymentAmount(payment)}</p>
                 <p className="text-[10px] text-muted-foreground mt-2">
-                  Illustrative conversion only; not a live exchange rate.
+                  PKR equivalent: {money(payment.pkrEquivalent, "PKR")} · Illustrative rate only
                 </p>
               </div>
               <p className="text-warning text-xs leading-6">
@@ -1399,27 +1728,144 @@ function Payments({ role, onReceipt }: { role: string; onReceipt: () => void }) 
           </div>
         </div>
       </div>
+
+      {role === "client" && (
+        <SectionPanel title="Your payment history & receipts">
+          <div className="overflow-x-auto">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Payment</th>
+                  <th>Appointment</th>
+                  <th>Original amount</th>
+                  <th>PKR equivalent</th>
+                  <th>Status</th>
+                  <th>Receipt</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visiblePayments.map((record) => (
+                  <tr key={record.id}>
+                    <td>{record.id}</td>
+                    <td>{record.appointmentId}</td>
+                    <td>{originalPaymentAmount(record)}</td>
+                    <td>{money(record.pkrEquivalent, "PKR")}</td>
+                    <td>
+                      <Status value={record.status} />
+                    </td>
+                    <td>
+                      <Button variant="ghost" size="sm" onClick={() => onReceipt(record.id)}>
+                        View <ArrowUpRight />
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </SectionPanel>
+      )}
     </>
   );
 }
-function Receipt() {
-  const { paymentStatus, reference } = useDemo();
+
+function OperationsPayments({
+  payments,
+  appointments: sharedAppointments,
+}: {
+  payments: PaymentRecord[];
+  appointments: Appointment[];
+}) {
+  const followUps = payments.filter((payment) =>
+    ["Awaiting Payment", "Payment Submitted", "Under Verification", "Rejected"].includes(
+      payment.status,
+    ),
+  );
+  return (
+    <>
+      <div className="p-5 bg-secondary rounded-md mb-6 text-xs text-muted-foreground leading-6">
+        Operations can contact clients about missing or rejected payment details. Financial verification and Confirmed / Paid approval are restricted to authorised finance/admin users.
+      </div>
+      <SectionPanel title="Operational payment follow-ups">
+        <div className="overflow-x-auto">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Client</th>
+                <th>Appointment</th>
+                <th>Psychologist</th>
+                <th>Payment status</th>
+                <th>Appointment status</th>
+                <th>Operational action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {followUps.map((payment) => {
+                const appointment = sharedAppointments.find(
+                  (item) => item.id === payment.appointmentId,
+                );
+                return (
+                  <tr key={payment.id}>
+                    <td>{appointment?.client}</td>
+                    <td>{payment.appointmentId}</td>
+                    <td>{appointment?.therapist}</td>
+                    <td>
+                      <Status value={payment.status} />
+                    </td>
+                    <td>
+                      <Status value={appointment?.status ?? "Requested"} />
+                    </td>
+                    <td>
+                      {payment.status === "Rejected"
+                        ? "Ask client to resubmit"
+                        : payment.status === "Awaiting Payment"
+                          ? "Send payment reminder"
+                          : "Await finance review"}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </SectionPanel>
+      <p className="mt-4 text-[11px] text-muted-foreground">
+        No clinical notes, diagnoses, therapy records or financial approval controls are available to operations.
+      </p>
+    </>
+  );
+}
+
+function Receipt({ paymentId }: { paymentId: string }) {
+  const { paymentStatus, sessionOutcome, reference } = useDemo();
+  const payments = demonstrationPayments(paymentStatus, reference);
+  const payment = payments.find((record) => record.id === paymentId);
+  const appointment = demonstrationAppointments(paymentStatus, sessionOutcome).find(
+    (item) => item.id === payment?.appointmentId,
+  );
+  if (!payment || !appointment) return <p>This demonstration receipt is unavailable.</p>;
+
   return (
     <div>
       <p className="eyebrow mb-4">Not a valid receipt · Demonstration only</p>
       <h3 className="font-display text-2xl mb-6">Psychology for Soul</h3>
       <div className="space-y-4 text-xs">
         {[
-          ["Reference", "DEMO-PAY-1043"],
-          ["Client", "Demo Client 02"],
-          ["Session fee", "PKR 4,500"],
+          ["Reference", payment.id],
+          ["Client", appointment.client],
+          ["Appointment", appointment.id],
+          ["Original payment", originalPaymentAmount(payment)],
+          ["PKR equivalent", money(payment.pkrEquivalent, "PKR")],
+          ["Exchange rate used", exchangeRateLabel(payment)],
           ["Payment method", "Bank transfer"],
-          ["Transaction reference", reference],
-          ["Status", paymentStatus],
-        ].map(([t, v]) => (
-          <p key={t} className="flex justify-between border-b border-border pb-3 gap-4">
-            <span className="text-muted-foreground">{t}</span>
-            <span>{v}</span>
+          ["Transaction reference", payment.reference],
+          ["Payment status", payment.status],
+          ["Appointment status", appointment.status],
+          ["Refund", money(payment.refundAmount, "PKR")],
+        ].map(([label, value]) => (
+          <p key={label} className="flex justify-between border-b border-border pb-3 gap-4">
+            <span className="text-muted-foreground">{label}</span>
+            <span className="text-right">{value}</span>
           </p>
         ))}
       </div>
@@ -1429,47 +1875,99 @@ function Receipt() {
     </div>
   );
 }
-function FinanceReports({ section, onDownload }: { section: string; onDownload: () => void }) {
-  const { currency } = useDemo();
+
+function FinanceReports({
+  role,
+  section,
+  onDownload,
+}: {
+  role: string;
+  section: string;
+  onDownload: () => void;
+}) {
+  const { currency, paymentStatus, sessionOutcome, reference } = useDemo();
+  const allPayments = demonstrationPayments(paymentStatus, reference);
+  const visiblePayments = paymentsForRole(role, allPayments);
+  const sharedAppointments = demonstrationAppointments(paymentStatus, sessionOutcome);
+  const summary = financialSummary(visiblePayments);
+  const ownPractice = role === "psychologist";
+  const settlementTherapists = ownPractice
+    ? therapists.filter((therapist) => therapist.id === "ayesha")
+    : therapists;
+  const metrics: [string, number][] = ownPractice
+    ? [
+        ["Your agreed fees", summary.psychologistFees],
+        ["Settled to you", summary.settlementsPaid],
+        ["Your pending settlement", summary.settlementsPending],
+      ]
+    : [
+        ["Client payments", summary.clientPayments],
+        ["Psychologist fees", summary.psychologistFees],
+        ["Centre share", summary.centreShare],
+      ];
+
   return (
     <>
       <div className="grid sm:grid-cols-3 gap-5 mb-6">
-        {[
-          ["Client payments", 486000],
-          ["Psychologist fees", 340200],
-          ["Centre commissions", 145800],
-        ].map(([label, amount]) => (
-          <div className="metric" key={String(label)}>
-            <p className="text-xs text-muted-foreground">{String(label)}</p>
-            <p className="metric-value text-2xl">{money(Number(amount), currency)}</p>
+        {metrics.map(([label, amount]) => (
+          <div className="metric" key={label}>
+            <p className="text-xs text-muted-foreground">{label}</p>
+            <p className="metric-value text-2xl">{money(amount, currency)}</p>
           </div>
         ))}
       </div>
       <div className="grid xl:grid-cols-2 gap-6 mb-6">
-        <RevenueChart />
-        <SectionPanel title="Separate financial records">
+        {ownPractice ? (
+          <SectionPanel title="Your earnings, and only yours">
+            <div className="p-6">
+              <span className="icon-tile mb-5">
+                <Wallet />
+              </span>
+              <h3 className="font-display text-2xl mb-3">A clear view of your own practice.</h3>
+              <p className="text-xs text-muted-foreground leading-7">
+                Ayesha M.’s agreed fees and settlements are shown without centre-wide revenue, other psychologists’ finances, or unrelated client records.
+              </p>
+            </div>
+          </SectionPanel>
+        ) : (
+          <RevenueChart />
+        )}
+        <SectionPanel title={ownPractice ? "Your settlement summary" : "Separate financial records"}>
           <div className="p-6 space-y-5">
-            {[
-              ["Client payments", 486000],
-              ["Psychologist fees", 340200],
-              ["Centre commissions", 145800],
-              ["Refunds", 5000],
-              ["Settlements paid", 172200],
-              ["Settlements pending", 168000],
-            ].map(([t, v]) => (
+            {(ownPractice
+              ? [
+                  ["Your agreed fees", summary.psychologistFees],
+                  ["Settlements paid to you", summary.settlementsPaid],
+                  ["Your settlements pending", summary.settlementsPending],
+                ]
+              : [
+                  ["Client payments", summary.clientPayments],
+                  ["Psychologist fees", summary.psychologistFees],
+                  ["Centre share", summary.centreShare],
+                  ["Refunds", summary.refunds],
+                  ["Settlements paid", summary.settlementsPaid],
+                  ["Settlements pending", summary.settlementsPending],
+                ]
+            ).map(([label, value]) => (
               <p
-                key={String(t)}
+                key={String(label)}
                 className="flex justify-between text-xs border-b border-border pb-3"
               >
-                <span className="text-muted-foreground">{String(t)}</span>
-                <span>{money(Number(v), currency)}</span>
+                <span className="text-muted-foreground">{label}</span>
+                <span>{money(Number(value), currency)}</span>
               </p>
             ))}
           </div>
         </SectionPanel>
       </div>
       <SectionPanel
-        title={section === "reports" ? "Settlement report" : "Psychologist settlements"}
+        title={
+          ownPractice
+            ? "Your settlement records"
+            : section === "reports"
+              ? "Management settlement report"
+              : "Psychologist settlements"
+        }
         action={
           <Button variant="outline" size="sm" onClick={onDownload}>
             <Download />
@@ -1481,36 +1979,58 @@ function FinanceReports({ section, onDownload }: { section: string; onDownload: 
           <table className="data-table">
             <thead>
               <tr>
-                <th>Psychologist</th>
+                {!ownPractice && <th>Psychologist</th>}
                 <th>Period</th>
-                <th>Sessions</th>
-                <th>Fees</th>
+                <th>Completed sessions</th>
+                <th>{ownPractice ? "Your fees" : "Agreed fees"}</th>
                 <th>Settlement status</th>
               </tr>
             </thead>
             <tbody>
-              {therapists.map((t, i) => (
-                <tr key={t.id}>
-                  <td>{t.name}</td>
-                  <td>1–7 December 2026</td>
-                  <td>{12 + i * 4}</td>
-                  <td>{money(42000 + i * 14000, currency)}</td>
-                  <td>
-                    <Status value={i === 2 ? "Paid" : "Pending settlement"} />
-                  </td>
-                </tr>
-              ))}
+              {settlementTherapists.map((therapist) => {
+                const completedIds = new Set(
+                  sharedAppointments
+                    .filter(
+                      (appointment) =>
+                        appointment.therapistId === therapist.id &&
+                        appointment.status === "Completed",
+                    )
+                    .map((appointment) => appointment.id),
+                );
+                const completedPayments = visiblePayments.filter(
+                  (payment) =>
+                    completedIds.has(payment.appointmentId) && payment.status === "Confirmed / Paid",
+                );
+                const fees = completedPayments.reduce(
+                  (total, payment) => total + payment.psychologistFee,
+                  0,
+                );
+                const pending = completedPayments.some(
+                  (payment) => payment.settlementStatus === "Pending settlement",
+                );
+                return (
+                  <tr key={therapist.id}>
+                    {!ownPractice && <td>{therapist.name}</td>}
+                    <td>Through 7 December 2026</td>
+                    <td>{completedIds.size}</td>
+                    <td>{money(fees, currency)}</td>
+                    <td>
+                      <Status value={pending ? "Pending settlement" : "Paid"} />
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
       </SectionPanel>
       <p className="mt-4 text-[11px] text-muted-foreground">
-        Illustrative fees, commissions and exchange rates. No financial records or actual
-        settlements are created.
+        Illustrative fees, shares, refunds, exchange rates and settlements. No real financial records are created.
       </p>
     </>
   );
 }
+
 function Availability() {
   const [saved, setSaved] = useState(false);
   return (
