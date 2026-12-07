@@ -6,6 +6,7 @@ import {
   canRecordSessionOutcome,
   canVerifyPayments,
   centreTimezone,
+  clientsForRole,
   currencies,
   currentAppointmentId,
   demonstrationAppointments,
@@ -86,6 +87,12 @@ describe("Centre demonstration rules", () => {
     expect(rows.every((appointment) => appointment.clientId === "CL-1001")).toBe(true);
   });
 
+  it("shows clients only their own administrative profile", () => {
+    const rows = clientsForRole("client");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.id).toBe("CL-1001");
+  });
+
   it("shows psychologists only their own appointments", () => {
     const rows = appointmentsForRole("psychologist");
     expect(rows.length).toBeGreaterThan(0);
@@ -128,6 +135,27 @@ describe("Centre demonstration rules", () => {
     expect(refunded?.refundAmount).toBe(refunded?.pkrEquivalent);
     expect(refunded?.psychologistFee).toBe(0);
     expect(refunded?.centreShare).toBe(0);
+  });
+
+  it("reconciles a refunded demonstration payment without leaving fees or centre share", () => {
+    const refunded = demonstrationPayments("Refunded", "DEMO-REFUND").find(
+      (payment) => payment.appointmentId === currentAppointmentId,
+    );
+    expect(refunded?.refundAmount).toBe(5000);
+    expect(refunded?.psychologistFee).toBe(0);
+    expect(refunded?.centreShare).toBe(0);
+    expect(refunded?.settlementStatus).toBe("Not due");
+  });
+
+  it("makes the current psychologist fee settlement-due only after separate completion", () => {
+    const confirmed = demonstrationPayments("Confirmed / Paid", "DEMO").find(
+      (payment) => payment.appointmentId === currentAppointmentId,
+    );
+    const completed = demonstrationPayments("Confirmed / Paid", "DEMO", "Completed").find(
+      (payment) => payment.appointmentId === currentAppointmentId,
+    );
+    expect(confirmed?.settlementStatus).toBe("Not due");
+    expect(completed?.settlementStatus).toBe("Pending settlement");
   });
 
   it("reconciles management totals to the shared payment records", () => {

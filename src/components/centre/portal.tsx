@@ -181,7 +181,7 @@ function SectionPanel({
 export function Portal({ role: requestedRole, section }: { role: string; section: string }) {
   const role = roleNames[requestedRole] ? requestedRole : "admin";
   const navigate = useNavigate();
-  const { timezone, setTimezone, paymentStatus, sessionOutcome } = useDemo();
+  const { timezone, setTimezone, paymentStatus, sessionOutcome, reference } = useDemo();
   const [sidebar, setSidebar] = useState(false);
   const [notice, setNotice] = useState(false);
   const [modal, setModal] = useState("");
@@ -190,6 +190,9 @@ export function Portal({ role: requestedRole, section }: { role: string; section
   const [selectedAppointment, setSelectedAppointment] = useState(currentAppointmentId);
   const [selectedPayment, setSelectedPayment] = useState("DEMO-PAY-1042");
   const [selectedClient, setSelectedClient] = useState("Demo Client 01");
+  const verificationCount = demonstrationPayments(paymentStatus, reference, sessionOutcome).filter((payment) =>
+    ["Payment Submitted", "Under Verification"].includes(payment.status),
+  ).length;
   const sectionAllowed =
     section === "profile" || Boolean(menus[role]?.some(([key]) => key === section));
   const title =
@@ -248,9 +251,9 @@ export function Portal({ role: requestedRole, section }: { role: string; section
             >
               <Icon size={17} strokeWidth={1.6} />
               {label}
-              {key === "payments" && role === "admin" && (
+              {key === "payments" && role === "admin" && verificationCount > 0 && (
                 <span className="ml-auto text-[10px] bg-warning-light text-warning px-1.5 rounded">
-                  8
+                  {verificationCount}
                 </span>
               )}
             </Link>
@@ -508,10 +511,18 @@ export function Portal({ role: requestedRole, section }: { role: string; section
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                 />
-                <Button variant="outline" size="sm" onClick={() => setModal("Filter clients")}>
-                  <SlidersHorizontal />
-                  Filters
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                  {section === "onboarding" && (
+                    <Button size="sm" onClick={() => setModal("New client registration")}>
+                      <Plus />
+                      New registration
+                    </Button>
+                  )}
+                  <Button variant="outline" size="sm" onClick={() => setModal("Filter clients")}>
+                    <SlidersHorizontal />
+                    Filters
+                  </Button>
+                </div>
               </div>
               <SectionPanel title={title}>
                 <div className="overflow-x-auto">
@@ -657,13 +668,30 @@ export function Portal({ role: requestedRole, section }: { role: string; section
                     <span className="field-label">Display name</span>
                     <input
                       className="field"
-                      defaultValue={role === "psychologist" ? "Ayesha M." : "Demo account"}
+                      defaultValue={
+                        role === "psychologist"
+                          ? "Ayesha M."
+                          : role === "client"
+                            ? "Demo Client 01"
+                            : role === "admin"
+                              ? "Centre manager"
+                              : "Operations team"
+                      }
                       required
                     />
                   </label>
                   <label>
-                    <span className="field-label">Country</span>
-                    <select className="field">
+                    <span className="field-label">Demonstration email</span>
+                    <input
+                      className="field"
+                      type="email"
+                      defaultValue={role === "client" ? "demo01@example.com" : "demo@example.com"}
+                      required
+                    />
+                  </label>
+                  <label>
+                    <span className="field-label">Country of residence</span>
+                    <select className="field" defaultValue="Pakistan" aria-label="Country of residence">
                       <option>Pakistan</option>
                       <option>United Kingdom</option>
                       <option>United States</option>
@@ -672,8 +700,23 @@ export function Portal({ role: requestedRole, section }: { role: string; section
                     </select>
                   </label>
                   <label>
-                    <span className="field-label">Fictional international phone</span>
-                    <input className="field" placeholder="+92 — demonstration only" />
+                    <span className="field-label">Country code</span>
+                    <select className="field" defaultValue="+92" aria-label="Country code">
+                      <option value="+92">+92 · Pakistan</option>
+                      <option value="+44">+44 · United Kingdom</option>
+                      <option value="+1">+1 · United States / Canada</option>
+                      <option value="+971">+971 · United Arab Emirates</option>
+                      <option value="+966">+966 · Saudi Arabia</option>
+                    </select>
+                  </label>
+                  <label className="sm:col-span-2">
+                    <span className="field-label">International phone number (fictional)</span>
+                    <input
+                      className="field"
+                      type="tel"
+                      inputMode="tel"
+                      placeholder="300 1234567 · fictional only"
+                    />
                   </label>
                   <div>
                     <span className="field-label">Preferred currency</span>
@@ -733,18 +776,22 @@ export function Portal({ role: requestedRole, section }: { role: string; section
             >
               <label className="block">
                 <span className="field-label">Demonstration client</span>
-                <select className="field">
-                  {appointments.map((a) => (
-                    <option key={a.id}>{a.client}</option>
+                <select className="field" aria-label="Demonstration client">
+                  {clientsForRole(role).map((client) => (
+                    <option key={client.id} value={client.id}>
+                      {client.name}
+                    </option>
                   ))}
                 </select>
               </label>
               <label className="block">
                 <span className="field-label">Psychologist</span>
-                <select className="field">
-                  {therapists.map((t) => (
-                    <option key={t.id}>{t.name}</option>
-                  ))}
+                <select className="field" aria-label="Appointment psychologist">
+                  {therapists
+                    .filter((therapist) => role !== "psychologist" || therapist.id === "ayesha")
+                    .map((therapist) => (
+                      <option key={therapist.id}>{therapist.name}</option>
+                    ))}
                 </select>
               </label>
               <label className="block">
@@ -756,6 +803,69 @@ export function Portal({ role: requestedRole, section }: { role: string; section
               </label>
               <Button type="submit">
                 Preview appointment <ArrowRight />
+              </Button>
+            </form>
+          ) : modal === "New client registration" ? (
+            <form
+              className="grid sm:grid-cols-2 gap-5"
+              onSubmit={(event) => {
+                event.preventDefault();
+                setModal("Client registration preview ready");
+              }}
+            >
+              <label>
+                <span className="field-label">Demonstration name</span>
+                <input className="field" required placeholder="Use a fictional name" />
+              </label>
+              <label>
+                <span className="field-label">Demonstration email</span>
+                <input className="field" type="email" required placeholder="client@example.com" />
+              </label>
+              <label>
+                <span className="field-label">Country of residence</span>
+                <select className="field" required defaultValue="Pakistan" aria-label="Country of residence">
+                  <option>Pakistan</option>
+                  <option>United Kingdom</option>
+                  <option>United States</option>
+                  <option>United Arab Emirates</option>
+                  <option>Saudi Arabia</option>
+                  <option>Other</option>
+                </select>
+              </label>
+              <label>
+                <span className="field-label">Country code</span>
+                <select className="field" required defaultValue="+92" aria-label="Country code">
+                  <option value="+92">+92 · Pakistan</option>
+                  <option value="+44">+44 · United Kingdom</option>
+                  <option value="+1">+1 · United States / Canada</option>
+                  <option value="+971">+971 · United Arab Emirates</option>
+                  <option value="+966">+966 · Saudi Arabia</option>
+                  <option value="other">Other country code</option>
+                </select>
+              </label>
+              <label className="sm:col-span-2">
+                <span className="field-label">International phone number (fictional)</span>
+                <input
+                  className="field"
+                  type="tel"
+                  inputMode="tel"
+                  required
+                  placeholder="300 1234567 · fictional only"
+                />
+              </label>
+              <div>
+                <span className="field-label">Preferred currency</span>
+                <CurrencyControl />
+              </div>
+              <label>
+                <span className="field-label">Preferred timezone</span>
+                <TimezoneSelect timezone={timezone} setTimezone={setTimezone} />
+              </label>
+              <p className="sm:col-span-2 text-[11px] text-muted-foreground">
+                Use fictional details only. Nothing is stored permanently.
+              </p>
+              <Button type="submit" className="sm:col-span-2">
+                Preview registration <ArrowRight />
               </Button>
             </form>
           ) : modal === "Demonstration receipt" ? (
@@ -815,7 +925,7 @@ function Overview({
   const admin = role === "admin";
   const sharedAppointments = demonstrationAppointments(paymentStatus, sessionOutcome);
   const rows = appointmentsForRole(role, sharedAppointments);
-  const allPayments = demonstrationPayments(paymentStatus, reference);
+  const allPayments = demonstrationPayments(paymentStatus, reference, sessionOutcome);
   const visiblePayments = paymentsForRole(role, allPayments);
   const current = rows.find((appointment) => appointment.id === currentAppointmentId);
   const currentPayment = allPayments.find((payment) => payment.appointmentId === currentAppointmentId);
@@ -1144,9 +1254,9 @@ function Overview({
 }
 
 function RevenueChart() {
-  const { currency, paymentStatus, reference } = useDemo();
+  const { currency, paymentStatus, sessionOutcome, reference } = useDemo();
   const [period, setPeriod] = useState("This month");
-  const records = demonstrationPayments(paymentStatus, reference).filter((payment) =>
+  const records = demonstrationPayments(paymentStatus, reference, sessionOutcome).filter((payment) =>
     period === "This month"
       ? !payment.paymentDate.includes("November")
       : payment.paymentDate.includes("November"),
@@ -1237,7 +1347,7 @@ function AppointmentTable({
   const { timezone, paymentStatus, sessionOutcome, reference } = useDemo();
   const sharedAppointments = demonstrationAppointments(paymentStatus, sessionOutcome);
   const rows = suppliedRows ?? appointmentsForRole(role, sharedAppointments);
-  const payments = demonstrationPayments(paymentStatus, reference);
+  const payments = demonstrationPayments(paymentStatus, reference, sessionOutcome);
 
   return (
     <div className="overflow-x-auto">
@@ -1325,7 +1435,7 @@ function AppointmentDetails({ id, role }: { id: string; role: string }) {
   const appointment = demonstrationAppointments(paymentStatus, sessionOutcome).find(
     (item) => item.id === id,
   );
-  const payment = demonstrationPayments(paymentStatus, reference).find(
+  const payment = demonstrationPayments(paymentStatus, reference, sessionOutcome).find(
     (item) => item.appointmentId === id,
   );
   if (!appointment) return <p>This demonstration appointment is unavailable.</p>;
@@ -1516,7 +1626,7 @@ function Payments({
   } = useDemo();
   const [result, setResult] = useState("");
   const [status, setStatus] = useState(paymentStatus);
-  const allPayments = demonstrationPayments(paymentStatus, reference);
+  const allPayments = demonstrationPayments(paymentStatus, reference, sessionOutcome);
   const visiblePayments = paymentsForRole(role, allPayments);
   const sharedAppointments = demonstrationAppointments(paymentStatus, sessionOutcome);
   const payment = allPayments.find((record) => record.appointmentId === currentAppointmentId);
@@ -1623,7 +1733,7 @@ function Payments({
                   event.preventDefault();
                   setPaymentStatus(status);
                   setResult(
-                    `Demonstration payment updated to ${status}. Appointment: ${appointmentStatusFromPayment(status)}.`,
+                    `Demonstration payment updated to ${status}. Appointment: ${appointmentStatusFromPayment(status, status === "Confirmed / Paid" ? sessionOutcome : "Not recorded")}.`,
                   );
                 }}
               >
@@ -1838,7 +1948,7 @@ function OperationsPayments({
 
 function Receipt({ paymentId }: { paymentId: string }) {
   const { paymentStatus, sessionOutcome, reference } = useDemo();
-  const payments = demonstrationPayments(paymentStatus, reference);
+  const payments = demonstrationPayments(paymentStatus, reference, sessionOutcome);
   const payment = payments.find((record) => record.id === paymentId);
   const appointment = demonstrationAppointments(paymentStatus, sessionOutcome).find(
     (item) => item.id === payment?.appointmentId,
@@ -1886,7 +1996,7 @@ function FinanceReports({
   onDownload: () => void;
 }) {
   const { currency, paymentStatus, sessionOutcome, reference } = useDemo();
-  const allPayments = demonstrationPayments(paymentStatus, reference);
+  const allPayments = demonstrationPayments(paymentStatus, reference, sessionOutcome);
   const visiblePayments = paymentsForRole(role, allPayments);
   const sharedAppointments = demonstrationAppointments(paymentStatus, sessionOutcome);
   const summary = financialSummary(visiblePayments);
@@ -2083,6 +2193,7 @@ function Availability() {
 function SupportSection({ section, role }: { section: string; role: string }) {
   const [sent, setSent] = useState(false);
   const [resolved, setResolved] = useState(false);
+  const visibleClients = clientsForRole(role);
   return (
     <div className="grid xl:grid-cols-[1.3fr_1fr] gap-6">
       <SectionPanel
@@ -2095,10 +2206,12 @@ function SupportSection({ section, role }: { section: string; role: string }) {
         }
       >
         <div className="p-6 space-y-5">
-          {[1, 2, 3].map((n) => (
-            <div key={n} className="border-b border-border pb-5 last:border-0">
+          {visibleClients.map((client, index) => (
+            <div key={client.id} className="border-b border-border pb-5 last:border-0">
               <div className="flex justify-between gap-4 mb-3">
-                <p className="text-xs font-medium">Demo Client 0{n}</p>
+                <p className="text-xs font-medium">
+                  {role === "client" ? "Your demonstration record" : client.name}
+                </p>
                 <Status
                   value={
                     section === "feedback"
@@ -2117,7 +2230,7 @@ function SupportSection({ section, role }: { section: string; role: string }) {
                     : "Assistance requested with finding an appointment time."}
               </p>
               <p className="text-[10px] text-muted-foreground mt-3">
-                {n} December 2026 · Fictional record
+                {index + 1} December 2026 · Fictional record
               </p>
             </div>
           ))}

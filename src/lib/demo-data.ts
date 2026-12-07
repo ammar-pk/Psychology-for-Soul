@@ -337,9 +337,11 @@ export function appointmentsForRole(role: string, rows: Appointment[] = appointm
 }
 
 export function clientsForRole(role: string) {
-  return role === "psychologist"
-    ? clients.filter((client) => client.therapistId === "ayesha")
-    : clients;
+  if (role === "psychologist") {
+    return clients.filter((client) => client.therapistId === "ayesha");
+  }
+  if (role === "client") return clients.filter((client) => client.id === "CL-1001");
+  return clients;
 }
 
 export type SettlementStatus = "Not due" | "Pending settlement" | "Paid";
@@ -527,12 +529,25 @@ export const paymentRecords: PaymentRecord[] = [
   },
 ];
 
-export function demonstrationPayments(status: PaymentStatus, reference: string) {
-  return paymentRecords.map((payment) =>
-    payment.appointmentId === currentAppointmentId
-      ? { ...payment, status, reference: reference || "Not submitted" }
-      : payment,
-  );
+export function demonstrationPayments(
+  status: PaymentStatus,
+  reference: string,
+  outcome: SessionOutcome = "Not recorded",
+) {
+  return paymentRecords.map((payment) => {
+    if (payment.appointmentId !== currentAppointmentId) return payment;
+    const refunded = status === "Refunded";
+    return {
+      ...payment,
+      status,
+      reference: reference || "Not submitted",
+      psychologistFee: refunded ? 0 : payment.psychologistFee,
+      centreShare: refunded ? 0 : payment.centreShare,
+      refundAmount: refunded ? payment.pkrEquivalent : 0,
+      settlementStatus:
+        status === "Confirmed / Paid" && outcome === "Completed" ? "Pending settlement" : "Not due",
+    } satisfies PaymentRecord;
+  });
 }
 
 export function paymentsForRole(role: string, records: PaymentRecord[]) {

@@ -8,8 +8,8 @@
 
 ## Prototype review refinements
 
-- [ ] Restrict every portal and direct section URL to role-appropriate fictional data
-- [ ] Separate payment, appointment and session-completion states with shared transition rules
-- [ ] Complete international client onboarding fields and local-time display
-- [ ] Reconcile original payments, PKR equivalents, fees, centre shares, refunds and settlements
-- [ ] Verify role visibility and shared-record consistency with automated and browser checks
+- [x] Restrict every portal and direct section URL to role-appropriate fictional data
+- [x] Separate payment, appointment and session-completion states with shared transition rules
+- [x] Complete international client onboarding fields and local-time display
+- [x] Reconcile original payments, PKR equivalents, fees, centre shares, refunds and settlements
+- [x] Verify role visibility and shared-record consistency with automated and browser checks

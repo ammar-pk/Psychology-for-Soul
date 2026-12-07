@@ -697,8 +697,8 @@ export function BookingPage() {
                 <input className="field" type="email" required placeholder="client@example.com" />
               </label>
               <label>
-                <span className="field-label">Country</span>
-                <select className="field">
+                <span className="field-label">Country of residence</span>
+                <select className="field" required defaultValue="Pakistan" aria-label="Country of residence">
                   <option>Pakistan</option>
                   <option>United Kingdom</option>
                   <option>United States</option>
@@ -708,8 +708,25 @@ export function BookingPage() {
                 </select>
               </label>
               <label>
-                <span className="field-label">International phone (fictional)</span>
-                <input className="field" type="tel" placeholder="+92 — demonstration only" />
+                <span className="field-label">Country code</span>
+                <select className="field" required defaultValue="+92" aria-label="Country code">
+                  <option value="+92">+92 · Pakistan</option>
+                  <option value="+44">+44 · United Kingdom</option>
+                  <option value="+1">+1 · United States / Canada</option>
+                  <option value="+971">+971 · United Arab Emirates</option>
+                  <option value="+966">+966 · Saudi Arabia</option>
+                  <option value="other">Other country code</option>
+                </select>
+              </label>
+              <label className="sm:col-span-2">
+                <span className="field-label">International phone number (fictional)</span>
+                <input
+                  className="field"
+                  type="tel"
+                  inputMode="tel"
+                  required
+                  placeholder="300 1234567 · fictional only"
+                />
               </label>
               <label className="sm:col-span-2">
                 <span className="field-label">Your psychologist</span>
