@@ -18,6 +18,7 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as PsychologistsRouteImport } from './routes/psychologists'
 import { Route as ServicesRouteImport } from './routes/services'
 import { Route as PsychologistsIdRouteImport } from './routes/psychologists_.$id'
+import { Route as ApiAuthSplatRouteImport } from './routes/api/auth.$'
 import { Route as PortalRoleSectionRouteImport } from './routes/portal.$role.$section'
 
 const IndexRoute = IndexRouteImport.update({
@@ -65,6 +66,11 @@ const PsychologistsIdRoute = PsychologistsIdRouteImport.update({
   path: '/psychologists/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
+  id: '/api/auth/$',
+  path: '/api/auth/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PortalRoleSectionRoute = PortalRoleSectionRouteImport.update({
   id: '/portal/$role/$section',
   path: '/portal/$role/$section',
@@ -81,6 +87,7 @@ export interface FileRoutesByFullPath {
   '/psychologists': typeof PsychologistsRoute
   '/services': typeof ServicesRoute
   '/psychologists/$id': typeof PsychologistsIdRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
   '/portal/$role/$section': typeof PortalRoleSectionRoute
 }
 export interface FileRoutesByTo {
@@ -93,6 +100,7 @@ export interface FileRoutesByTo {
   '/psychologists': typeof PsychologistsRoute
   '/services': typeof ServicesRoute
   '/psychologists/$id': typeof PsychologistsIdRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
   '/portal/$role/$section': typeof PortalRoleSectionRoute
 }
 export interface FileRoutesById {
@@ -106,6 +114,7 @@ export interface FileRoutesById {
   '/psychologists': typeof PsychologistsRoute
   '/services': typeof ServicesRoute
   '/psychologists_/$id': typeof PsychologistsIdRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
   '/portal/$role/$section': typeof PortalRoleSectionRoute
 }
 export interface FileRouteTypes {
@@ -120,6 +129,7 @@ export interface FileRouteTypes {
     | '/psychologists'
     | '/services'
     | '/psychologists/$id'
+    | '/api/auth/$'
     | '/portal/$role/$section'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -132,6 +142,7 @@ export interface FileRouteTypes {
     | '/psychologists'
     | '/services'
     | '/psychologists/$id'
+    | '/api/auth/$'
     | '/portal/$role/$section'
   id:
     | '__root__'
@@ -144,6 +155,7 @@ export interface FileRouteTypes {
     | '/psychologists'
     | '/services'
     | '/psychologists_/$id'
+    | '/api/auth/$'
     | '/portal/$role/$section'
   fileRoutesById: FileRoutesById
 }
@@ -157,6 +169,7 @@ export interface RootRouteChildren {
   PsychologistsRoute: typeof PsychologistsRoute
   ServicesRoute: typeof ServicesRoute
   PsychologistsIdRoute: typeof PsychologistsIdRoute
+  ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   PortalRoleSectionRoute: typeof PortalRoleSectionRoute
 }
 
@@ -225,6 +238,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PsychologistsIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/auth/$': {
+      id: '/api/auth/$'
+      path: '/api/auth/$'
+      fullPath: '/api/auth/$'
+      preLoaderRoute: typeof ApiAuthSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/portal/$role/$section': {
       id: '/portal/$role/$section'
       path: '/portal/$role/$section'
@@ -245,6 +265,7 @@ const rootRouteChildren: RootRouteChildren = {
   PsychologistsRoute: PsychologistsRoute,
   ServicesRoute: ServicesRoute,
   PsychologistsIdRoute: PsychologistsIdRoute,
+  ApiAuthSplatRoute: ApiAuthSplatRoute,
   PortalRoleSectionRoute: PortalRoleSectionRoute,
 }
 export const routeTree = rootRouteImport
