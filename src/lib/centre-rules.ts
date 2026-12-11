@@ -13,6 +13,7 @@ export const roleNames: Record<Role, string> = {
 export const portalMenus: Record<Role, [string, string][]> = {
   admin: [
     ["overview", "Overview"],
+    ["notifications", "Notifications"],
     ["users", "Users & roles"],
     ["psychologists", "Psychologists"],
     ["clients", "Clients"],
