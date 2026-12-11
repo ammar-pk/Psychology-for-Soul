@@ -4,7 +4,7 @@ A role-based operations platform for an online psychological support centre.
 
 ## Product areas
 
-- **Admin:** account roles, psychologist activation and fees, client matching, appointments, payment and settlement oversight, centre policies, audit activity, and controlled clinical-record access.
+- **Admin:** account roles, psychologist activation and fees, appointments, payment and settlement oversight, centre policies, audit activity, and controlled clinical-record access.
 - **Operations:** client onboarding, scheduling, availability, payment verification, settlement preparation, and profile management.
 - **Psychologist:** appointments, availability, assigned clients, private session notes, clinical-access decisions, earnings, settlements, and notifications.
 - **Client:** appointment booking, appointment status, payment references, profile details, and notifications.
