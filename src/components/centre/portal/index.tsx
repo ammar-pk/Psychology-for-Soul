@@ -34,7 +34,7 @@ const sectionTables: Record<string, string> = {
   users: "profiles", psychologists: "psychologists", clients: "client_records",
   appointments: "appointments", finance: "payments", payments: "payments",
   settlements: "settlements", onboarding: "client_records", availability: "availability_slots",
-  notes: "clinical_notes", earnings: "settlements", audit: "audit_logs", settings: "settings",
+  notes: "clinical_notes", earnings: "settlements", audit: "audit_logs", settings: "settings", notifications: "notifications",
   profile: "profiles", book: "availability_slots",
 };
 
@@ -54,7 +54,7 @@ const sectionDescriptions: Record<string, string> = {
   notes: "Private clinical notes for your assigned clients.",
   earnings: "Your settlements and payment history.",
   book: "Choose an available time with an active psychologist.",
-  profile: "Your account information.",
+  profile: "Your account information.",\n  notifications: "Updates about your appointments, payments and centre activity.",
 };
 
 function StatCard({ label, value: display, icon: Icon, detail }: {
@@ -316,7 +316,7 @@ export function Portal({ account, section, title }: {
     earnings: [["number", "Settlement"], ["total_pkr", "Total (PKR)"], ["session_count", "Sessions"], ["status", "Status"], ["created_at", "Created"]],
     audit: [["created_at", "When"], ["actor_role", "Role"], ["action", "Action"], ["entity", "Record type"], ["summary", "Summary"]],
     settings: [["min_booking_hours", "Booking notice (hours)"], ["centre_share_percent", "Centre share (%)"], ["bank_details", "Bank details"], ["cancellation_policy", "Cancellation policy"]],
-    profile: [["full_name", "Name"], ["email", "Email"], ["country", "Country"], ["phone", "Phone"], ["currency", "Currency"], ["timezone", "Timezone"]],
+    notifications: [["title", "Notification"], ["body", "Details"], ["created_at", "Received"], ["read_at", "Read at"]],\n    profile: [["full_name", "Name"], ["email", "Email"], ["country", "Country"], ["phone", "Phone"], ["currency", "Currency"], ["timezone", "Timezone"]],
     book: [["starts_at", "Available time"], ["psychologist_id", "Psychologist ID"], ["duration_min", "Duration (min)"]],
   };
 
@@ -349,7 +349,7 @@ export function Portal({ account, section, title }: {
   const isPayments = section === "payments" || section === "finance";
   const isAppointments = section === "appointments";
   const isSettlements = section === "settlements";
-  const isOverview = section === "overview";
+  const isOverview = section === "overview";\n  const isNotifications = section === "notifications";
 
   return <div className="min-h-screen bg-background fade-in">
     <aside className="portal-sidebar sidebar-open">
@@ -443,6 +443,26 @@ export function Portal({ account, section, title }: {
             <RecordTable rows={activeRows} columns={columns} empty="Records will appear here when they are created or assigned." />
           </section>
         }
+
+        {!loading && isNotifications && <section className="panel p-5 mt-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <div><h2 className="font-medium text-sm">Your notifications</h2><p className="text-xs text-muted-foreground mt-1">Only notifications addressed to your signed-in account are shown.</p></div>
+            <Button size="sm" variant="outline" disabled={action.busy || !rows.some((r) => !r.read_at)} onClick={() => void run("Notifications marked as read", async () => {
+              const { error } = await supabase.from("notifications").update({ read_at: new Date().toISOString() }).eq("user_id", account.userId).is("read_at", null);
+              return { error };
+            })}>Mark all as read</Button>
+          </div>
+          <div className="space-y-3">{rows.map((row) => <article key={value(row, "id")} className={`rounded-md border p-4 ${row.read_at ? "border-border" : "border-primary/40 bg-secondary/40"}`}>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0"><div className="flex items-center gap-2"><h3 className="text-sm font-medium">{value(row, "title")}</h3>{!row.read_at && <span className="size-2 rounded-full bg-primary" />}</div><p className="text-xs text-muted-foreground leading-6 mt-2">{value(row, "body")}</p><p className="text-[10px] text-muted-foreground mt-2">{dateTime(row.created_at)}</p></div>
+              {!row.read_at && <Button size="sm" variant="outline" disabled={action.busy} onClick={() => void run("Notification marked as read", async () => {
+                const { error } = await supabase.from("notifications").update({ read_at: new Date().toISOString() }).eq("id", value(row, "id")).eq("user_id", account.userId);
+                return { error };
+              })}>Mark read</Button>}
+            </div>
+          </article>)}</div>
+          {!rows.length && <p className="text-xs text-muted-foreground py-5">You’re all caught up. New updates will appear here.</p>}
+        </section>}
 
         {!loading && isPayments && (account.role === "admin" || account.role === "operations") && <section className="panel p-5 mt-5">
           <h2 className="font-medium text-sm mb-3">Payment review actions</h2>
