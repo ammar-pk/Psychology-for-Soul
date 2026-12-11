@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { lovable } from "@/integrations/lovable-client";
 import { supabase } from "@/integrations/supabase/client";
 import type { Account } from "@/lib/account.functions";
-import { portalMenus, type Role } from "@/lib/centre-rules";
+import { isBookable, portalMenus, type Role } from "@/lib/centre-rules";
 import { Brand } from "../public-site";
 
 type SignedInAccount = Account & { role: Role };
@@ -333,6 +333,10 @@ export function Portal({ account, section, title }: {
       );
     } else if (section === "book") {
       if (!form.slotId) return toast.error("Choose an available session time.");
+      const selectedSlot = rows.find((row) => value(row, "id") === form.slotId);
+      if (!selectedSlot || selectedSlot.is_booked || !isBookable(value(selectedSlot, "starts_at"), new Date())) {
+        return toast.error("This time is no longer available. Please refresh and choose another slot.");
+      }
       await run("Appointment request created", async () => {
         const { error } = await rpc("book_appointment", { _slot_id: form.slotId, _session_type: "Individual therapy" });
         return { error };
@@ -475,7 +479,7 @@ export function Portal({ account, section, title }: {
             <label className="text-xs sm:col-span-2">Account user ID<input className="field mt-2" required value={form.clientId} onChange={(e) => setForm({ ...form, clientId: e.target.value })} placeholder="User ID from the account record" /></label>
             <label className="text-xs">New role<select className="field mt-2" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}><option value="client">Client</option><option value="psychologist">Psychologist</option><option value="operations">Operations</option><option value="admin">Admin</option></select></label>
           </>}
-          {section === "book" && <label className="text-xs sm:col-span-2">Available session<select className="field mt-2" required value={form.slotId} onChange={(e) => setForm({ ...form, slotId: e.target.value })}><option value="">Choose a time</option>{rows.filter((r) => !r.is_booked && new Date(value(r, "starts_at")).getTime() >= Date.now() + 24 * 3600000).map((r) => <option key={value(r, "id")} value={value(r, "id")}>{dateTime(r.starts_at)} · {value(r, "duration_min")} minutes</option>)}</select></label>}
+          {section === "book" && <label className="text-xs sm:col-span-2">Available session<select className="field mt-2" required value={form.slotId} onChange={(e) => setForm({ ...form, slotId: e.target.value })}><option value="">Choose a time</option>{rows.filter((r) => !r.is_booked && isBookable(value(r, "starts_at"), new Date())).map((r) => <option key={value(r, "id")} value={value(r, "id")}>{dateTime(r.starts_at)} · {value(r, "duration_min")} minutes</option>)}</select></label>}
           <div className="sm:col-span-2 lg:col-span-3"><Button type="submit" disabled={action.busy}>{action.busy ? "Saving…" : "Submit"}</Button></div>
         </form>}
 
