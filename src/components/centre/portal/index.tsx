@@ -149,6 +149,16 @@ export function Portal({ account, section, title }: {
         if (error) throw new Error(error.message);
         setRows((data ?? []) as Row[]);
         setAllRows((data ?? []) as Row[]);
+        if (section === "settings" && data?.[0]) {
+          const current = data[0] as unknown as Row;
+          setForm((previous) => ({
+            ...previous,
+            minBookingHours: value(current, "min_booking_hours") || "24",
+            centreShare: value(current, "centre_share_percent") || "30",
+            bankDetails: value(current, "bank_details"),
+            cancellationPolicy: value(current, "cancellation_policy"),
+          }));
+        }
         if (section === "notes") {
           const { data: appointments, error: appointmentsError } = await supabase
             .from("appointments")
