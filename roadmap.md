@@ -1,15 +1,16 @@
-# Psychological Centre OS — milestone one
+# Psychological Centre OS
 
-- [x] Public website and appointment-request demonstration
-- [x] Connected admin, psychologist, client and operations demonstration portals
-- [x] Currency, timezone and manual payment-status demonstrations
-- [x] Responsive and interaction checks; prototype safeguards
-- [x] Apply confirmed Psychology for Soul branding throughout
+Milestone one (public site + demonstration portals) and the prototype review refinements are complete.
 
-## Prototype review refinements
+## Four role-based portals on saved, shared records
 
-- [x] Restrict every portal and direct section URL to role-appropriate fictional data
-- [x] Separate payment, appointment and session-completion states with shared transition rules
-- [x] Complete international client onboarding fields and local-time display
-- [x] Reconcile original payments, PKR equivalents, fees, centre shares, refunds and settlements
-- [x] Verify role visibility and shared-record consistency with automated and browser checks
+- [x] Saved records, roles and access rules enforced in the database
+- [x] First Admin invitation for ammarbaloch786@gmail.com
+- [ ] Sign-in, role routing and portal shell
+- [ ] Admin portal
+- [ ] Operations portal
+- [ ] Psychologist portal
+- [ ] Client portal
+- [ ] Test each role independently in the running app
+- [ ] Email and WhatsApp notifications — waits on the user connecting those services (in-app notifications built meanwhile)
+- [ ] Public psychologist pages read from saved profiles instead of placeholder profiles
