@@ -111,7 +111,7 @@ export function Portal({ account, section, title }: {
   const [appointmentOptions, setAppointmentOptions] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [action, setAction] = useState<ActionState>({ busy: false, error: null });
-  const [form, setForm] = useState({ psychologistId: "", appointmentId: "", clientId: "", slotId: "", reference: "", note: "", startsAt: "", duration: "50", role: "client", paymentId: "" });
+  const [form, setForm] = useState({ psychologistId: "", appointmentId: "", clientId: "", slotId: "", reference: "", note: "", startsAt: "", duration: "50", role: "client", paymentId: "", feePkr: "5000", active: "false", minBookingHours: "24", centreShare: "30", bankDetails: "", cancellationPolicy: "" });
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -232,7 +232,7 @@ export function Portal({ account, section, title }: {
         }),
       );
       setForm((current) => ({ ...current, reference: "" }));
-    } else if (section === "users" && account.role === "admin") {
+    } else if (section === "psychologists" && account.role === "admin") {\n      if (!form.psychologistId.trim()) return toast.error("Enter the psychologist record ID.");\n      await run("Psychologist profile updated", async () => {\n        const { error } = await supabase.from("psychologists").update({ fee_pkr: Number(form.feePkr), is_active: form.active === "true" }).eq("id", form.psychologistId.trim());\n        return { error };\n      });\n    } else if (section === "settings" && account.role === "admin") {\n      const settingsRow = rows[0];\n      if (!settingsRow) return toast.error("Centre settings were not found.");\n      await run("Centre settings saved", async () => {\n        const { error } = await supabase.from("settings").update({ min_booking_hours: Number(form.minBookingHours), centre_share_percent: Number(form.centreShare), bank_details: form.bankDetails, cancellation_policy: form.cancellationPolicy }).eq("id", true);\n        return { error };\n      });\n    } else if (section === "users" && account.role === "admin") {
       if (!form.clientId.trim()) return toast.error("Enter the account user ID.");
       await run("Account role updated", () =>
         rpc("set_user_role", { _user_id: form.clientId.trim(), _role: form.role }),
@@ -257,7 +257,7 @@ export function Portal({ account, section, title }: {
 
   const columnsBySection: Record<string, [string, string][]> = {
     users: [["user_id", "Account ID"], ["full_name", "Name"], ["email", "Email"], ["country", "Country"], ["currency", "Currency"]],
-    psychologists: [["name", "Psychologist"], ["focus_area", "Focus area"], ["languages", "Languages"], ["fee_pkr", "Fee (PKR)"], ["is_active", "Active"]],
+    psychologists: [["id", "Psychologist ID"], ["name", "Psychologist"], ["focus_area", "Focus area"], ["languages", "Languages"], ["fee_pkr", "Fee (PKR)"], ["is_active", "Active"]],
     clients: [["client_id", "Client ID"], ["psychologist_id", "Psychologist ID"], ["onboarding_status", "Onboarding"]],
     onboarding: [["client_id", "Client ID"], ["psychologist_id", "Assigned psychologist"], ["onboarding_status", "Status"], ["updated_at", "Updated"]],
     appointments: [["number", "Appointment"], ["starts_at", "Session time"], ["psychologist_id", "Psychologist"], ["status", "Status"]],
@@ -296,7 +296,7 @@ export function Portal({ account, section, title }: {
     ] as const;
   })();
 
-  const showForm = ["availability", "notes", "book"].includes(section) || (section === "payments" && account.role === "client") || (section === "users" && account.role === "admin") || (section === "onboarding" && (account.role === "admin" || account.role === "operations"));
+  const showForm = ["availability", "notes", "book"].includes(section) || (section === "psychologists" && account.role === "admin") || (section === "settings" && account.role === "admin") || (section === "payments" && account.role === "client") || (section === "users" && account.role === "admin") || (section === "onboarding" && (account.role === "admin" || account.role === "operations"));
   const activeRows = section === "overview" ? rows : rows;
   const columns = columnsBySection[section] ?? [];
   const isPayments = section === "payments" || section === "finance";
@@ -352,7 +352,7 @@ export function Portal({ account, section, title }: {
             <label className="text-xs">Payment<select className="field mt-2" required value={form.paymentId} onChange={(e) => setForm({ ...form, paymentId: e.target.value })}><option value="">Select a payment</option>{rows.filter((r) => ["Awaiting Payment", "Rejected"].includes(value(r, "status"))).map((r) => <option key={value(r, "id")} value={value(r, "id")}>PAY-{value(r, "number")} · {money(r.pkr_equivalent)}</option>)}</select></label>
             <label className="text-xs">Bank transfer reference<input className="field mt-2" required value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} placeholder="Your transaction reference" /></label>
           </>}
-          {section === "users" && account.role === "admin" && <>
+          {section === "psychologists" && account.role === "admin" && <>\n            <label className="text-xs sm:col-span-2">Psychologist record ID<input className="field mt-2" required value={form.psychologistId} onChange={(e) => setForm({ ...form, psychologistId: e.target.value })} placeholder="Copy the ID from the table below" /></label>\n            <label className="text-xs">Session fee (PKR)<input className="field mt-2" type="number" min="0" value={form.feePkr} onChange={(e) => setForm({ ...form, feePkr: e.target.value })} /></label>\n            <label className="text-xs">Public booking status<select className="field mt-2" value={form.active} onChange={(e) => setForm({ ...form, active: e.target.value })}><option value="false">Inactive</option><option value="true">Active</option></select></label>\n          </>}\n          {section === "settings" && account.role === "admin" && <>\n            <label className="text-xs">Minimum booking notice (hours)<input className="field mt-2" type="number" min="0" value={form.minBookingHours} onChange={(e) => setForm({ ...form, minBookingHours: e.target.value })} /></label>\n            <label className="text-xs">Centre share (%)<input className="field mt-2" type="number" min="0" max="100" value={form.centreShare} onChange={(e) => setForm({ ...form, centreShare: e.target.value })} /></label>\n            <label className="text-xs sm:col-span-2">Bank details<textarea className="field mt-2" value={form.bankDetails} onChange={(e) => setForm({ ...form, bankDetails: e.target.value })} /></label>\n            <label className="text-xs sm:col-span-2">Cancellation policy<textarea className="field mt-2" value={form.cancellationPolicy} onChange={(e) => setForm({ ...form, cancellationPolicy: e.target.value })} /></label>\n          </>}\n          {section === "users" && account.role === "admin" && <>
             <label className="text-xs sm:col-span-2">Account user ID<input className="field mt-2" required value={form.clientId} onChange={(e) => setForm({ ...form, clientId: e.target.value })} placeholder="User ID from the account record" /></label>
             <label className="text-xs">New role<select className="field mt-2" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}><option value="client">Client</option><option value="psychologist">Psychologist</option><option value="operations">Operations</option><option value="admin">Admin</option></select></label>
           </>}
