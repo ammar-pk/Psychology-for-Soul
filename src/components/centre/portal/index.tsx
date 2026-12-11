@@ -111,7 +111,7 @@ export function Portal({ account, section, title }: {
   const [allRows, setAllRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [action, setAction] = useState<ActionState>({ busy: false, error: null });
-  const [form, setForm] = useState({ psychologistId: "", appointmentId: "", clientId: "", slotId: "", reference: "", note: "", startsAt: "", duration: "50", role: "client" });
+  const [form, setForm] = useState({ psychologistId: "", appointmentId: "", clientId: "", slotId: "", reference: "", note: "", startsAt: "", duration: "50", role: "client", paymentId: "" });
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -257,7 +257,7 @@ export function Portal({ account, section, title }: {
     ] as const;
   })();
 
-  const showForm = ["availability", "notes", "book"].includes(section);
+  const showForm = ["availability", "notes", "book"].includes(section) || (section === "payments" && account.role === "client") || (section === "users" && account.role === "admin") || (section === "onboarding" && (account.role === "admin" || account.role === "operations"));
   const activeRows = section === "overview" ? rows : rows;
   const columns = columnsBySection[section] ?? [];
   const isPayments = section === "payments" || section === "finance";
@@ -309,7 +309,7 @@ export function Portal({ account, section, title }: {
             <label className="text-xs sm:col-span-2">Appointment<select className="field mt-2" required value={form.appointmentId} onChange={(e) => setForm({ ...form, appointmentId: e.target.value })}><option value="">Select an appointment</option>{rows.filter((r) => ["Confirmed", "Completed"].includes(value(r, "status"))).map((r) => <option key={value(r, "id")} value={value(r, "id")}>APT-{value(r, "number")} · {dateTime(r.starts_at)}</option>)}</select></label>
             <label className="text-xs sm:col-span-2 lg:col-span-3">Clinical note<textarea className="field mt-2 min-h-28" required value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} placeholder="Record relevant session observations. Notes are private and access-controlled." /></label>
           </>}
-          {section === "book" && <label className="text-xs sm:col-span-2">Available session<select className="field mt-2" required value={form.slotId} onChange={(e) => setForm({ ...form, slotId: e.target.value })}><option value="">Choose a time</option>{rows.filter((r) => !r.is_booked && new Date(value(r, "starts_at")).getTime() >= Date.now() + 24 * 3600000).map((r) => <option key={value(r, "id")} value={value(r, "id")}>{dateTime(r.starts_at)} · {value(r, "duration_min")} minutes</option>)}</select></label>}
+          {section === "payments" && account.role === "client" && <>\n            <label className="text-xs">Payment<select className="field mt-2" required value={form.paymentId} onChange={(e) => setForm({ ...form, paymentId: e.target.value })}><option value="">Select a payment</option>{rows.filter((r) => ["Awaiting Payment", "Rejected"].includes(value(r, "status"))).map((r) => <option key={value(r, "id")} value={value(r, "id")}>PAY-{value(r, "number")} · {money(r.pkr_equivalent)}</option>)}</select></label>\n            <label className="text-xs">Bank transfer reference<input className="field mt-2" required value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} placeholder="Your transaction reference" /></label>\n          </>}\n          {section === "users" && account.role === "admin" && <>\n            <label className="text-xs sm:col-span-2">Account user ID<input className="field mt-2" required value={form.clientId} onChange={(e) => setForm({ ...form, clientId: e.target.value })} placeholder="User ID from the account record" /></label>\n            <label className="text-xs">New role<select className="field mt-2" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}><option value="client">Client</option><option value="psychologist">Psychologist</option><option value="operations">Operations</option><option value="admin">Admin</option></select></label>\n          </>}\n          {section === "onboarding" && (account.role === "admin" || account.role === "operations") && <>\n            <label className="text-xs">Client user ID<input className="field mt-2" required value={form.clientId} onChange={(e) => setForm({ ...form, clientId: e.target.value })} /></label>\n            <label className="text-xs">Psychologist record ID<input className="field mt-2" required value={form.psychologistId} onChange={(e) => setForm({ ...form, psychologistId: e.target.value })} /></label>\n          </>}\n          {section === "book" && <label className="text-xs sm:col-span-2">Available session<select className="field mt-2" required value={form.slotId} onChange={(e) => setForm({ ...form, slotId: e.target.value })}><option value="">Choose a time</option>{rows.filter((r) => !r.is_booked && new Date(value(r, "starts_at")).getTime() >= Date.now() + 24 * 3600000).map((r) => <option key={value(r, "id")} value={value(r, "id")}>{dateTime(r.starts_at)} · {value(r, "duration_min")} minutes</option>)}</select></label>}
           <div className="sm:col-span-2 lg:col-span-3"><Button type="submit" disabled={action.busy}>{action.busy ? "Saving…" : "Submit"}</Button></div>
         </form>}
 
@@ -328,7 +328,7 @@ export function Portal({ account, section, title }: {
           </section>
         }
 
-        {!loading && isPayments && <section className="panel p-5 mt-5">
+        {!loading && isPayments && (account.role === "admin" || account.role === "operations") && <section className="panel p-5 mt-5">
           <h2 className="font-medium text-sm mb-3">Payment review actions</h2>
           <p className="text-xs text-muted-foreground mb-4">Only staff can review submitted payments. The database enforces the allowed status transitions.</p>
           <div className="space-y-3">{rows.filter((r) => ["Payment Submitted", "Under Verification"].includes(value(r, "status"))).map((r) => <div key={value(r, "id")} className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
