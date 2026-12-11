@@ -118,7 +118,7 @@ export function Portal({ account, section, title }: {
     try {
       const table = sectionTables[section];
       if (section === "overview") {
-        const requests: Promise<{ data: unknown; error: { message: string } | null }>[] = [];
+        const requests: PromiseLike<{ data: unknown; error: { message: string } | null }>[] = [];
         if (account.role === "admin" || account.role === "operations") {
           requests.push(supabase.from("appointments").select("*").order("starts_at", { ascending: false }).limit(8));
           requests.push(supabase.from("payments").select("*").order("created_at", { ascending: false }).limit(8));
