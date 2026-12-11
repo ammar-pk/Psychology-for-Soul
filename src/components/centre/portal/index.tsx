@@ -116,6 +116,8 @@ export function Portal({ account, section, title }: {
   const [appointmentOptions, setAppointmentOptions] = useState<Row[]>([]);
   const [slotOptions, setSlotOptions] = useState<Row[]>([]);
   const [selectedSlots, setSelectedSlots] = useState<Record<string, string>>({});
+  const [clientOptions, setClientOptions] = useState<Row[]>([]);
+  const [psychologistOptions, setPsychologistOptions] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [action, setAction] = useState<ActionState>({ busy: false, error: null });
   const [form, setForm] = useState({ psychologistId: "", appointmentId: "", clientId: "", slotId: "", reference: "", note: "", startsAt: "", duration: "50", role: "client", paymentId: "", feePkr: "5000", active: "false", minBookingHours: "24", centreShare: "30", bankDetails: "", cancellationPolicy: "", reason: "", fullName: "", country: "", phone: "", currency: "PKR", timezone: "Asia/Karachi" });
@@ -156,6 +158,19 @@ export function Portal({ account, section, title }: {
         if (error) throw new Error(error.message);
         setRows((data ?? []) as Row[]);
         setAllRows((data ?? []) as Row[]);
+        if (section === "clinical_access" && account.role === "admin") {
+          const [clients, psychologists] = await Promise.all([
+            supabase.from("profiles").select("user_id,full_name,email").order("full_name").limit(500),
+            supabase.from("psychologists").select("id,name,is_active").order("name").limit(200),
+          ]);
+          if (clients.error) throw new Error(clients.error.message);
+          if (psychologists.error) throw new Error(psychologists.error.message);
+          setClientOptions((clients.data ?? []) as Row[]);
+          setPsychologistOptions((psychologists.data ?? []) as Row[]);
+        } else {
+          setClientOptions([]);
+          setPsychologistOptions([]);
+        }
         if (section === "appointments" && (account.role === "admin" || account.role === "operations")) {
           const { data: slots, error: slotsError } = await supabase
             .from("availability_slots")
@@ -411,8 +426,8 @@ export function Portal({ account, section, title }: {
             <label className="text-xs">Duration<select className="field mt-2" value={form.duration} onChange={(e) => setForm({ ...form, duration: e.target.value })}><option value="50">50 minutes</option><option value="45">45 minutes</option><option value="60">60 minutes</option></select></label>
           </>}
           {section === "clinical_access" && account.role === "admin" && <>
-            <label className="text-xs">Client user ID<input className="field mt-2" required value={form.clientId} onChange={(e) => setForm({ ...form, clientId: e.target.value })} /></label>
-            <label className="text-xs">Assigned psychologist ID<input className="field mt-2" required value={form.psychologistId} onChange={(e) => setForm({ ...form, psychologistId: e.target.value })} /></label>
+            <label className="text-xs">Client<select className="field mt-2" required value={form.clientId} onChange={(e) => setForm({ ...form, clientId: e.target.value })}><option value="">Choose a client</option>{clientOptions.map((client) => <option key={value(client, "user_id")} value={value(client, "user_id")}>{value(client, "full_name") || value(client, "email") || value(client, "user_id")}</option>)}</select></label>
+            <label className="text-xs">Assigned psychologist<select className="field mt-2" required value={form.psychologistId} onChange={(e) => setForm({ ...form, psychologistId: e.target.value })}><option value="">Choose a psychologist</option>{psychologistOptions.filter((psychologist) => psychologist.is_active).map((psychologist) => <option key={value(psychologist, "id")} value={value(psychologist, "id")}>{value(psychologist, "name")}</option>)}</select></label>
             <label className="text-xs sm:col-span-2">Reason for access<textarea className="field mt-2" required value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} placeholder="Explain the operational reason. Access expires after seven days if approved." /></label>
           </>}
           {section === "notes" && <>
