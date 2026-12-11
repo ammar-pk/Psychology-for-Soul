@@ -1,84 +1,363 @@
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useRouter } from "@tanstack/react-router";
 import { toast } from "sonner";
+import {
+  Activity, ArrowUpRight, CalendarDays, CheckCircle2, Clock3, CreditCard,
+  FileText, HeartHandshake, LayoutDashboard, LogOut, RefreshCw, ShieldCheck,
+  Users, Wallet, XCircle,
+} from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { lovable } from "@/integrations/lovable-client";
+import { supabase } from "@/integrations/supabase/client";
 import type { Account } from "@/lib/account.functions";
 import { portalMenus, type Role } from "@/lib/centre-rules";
 import { Brand } from "../public-site";
 
 type SignedInAccount = Account & { role: Role };
+type Row = Record<string, unknown>;
+type ActionState = { busy: boolean; error: string | null };
 
-export function Portal({
-  account,
-  section,
-  title,
-}: {
-  account: SignedInAccount;
-  section: string;
-  title: string;
+const money = (value: unknown) =>
+  new Intl.NumberFormat("en-PK", { style: "currency", currency: "PKR", maximumFractionDigits: 0 })
+    .format(Number(value ?? 0));
+const dateTime = (value: unknown) => {
+  if (!value) return "—";
+  const date = new Date(String(value));
+  return Number.isNaN(date.getTime())
+    ? String(value)
+    : new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(date);
+};
+const value = (row: Row, key: string) => row[key] == null ? "" : String(row[key]);
+const titleCase = (s: string) => s.replaceAll("_", " ").replace(/\b\w/g, (c) => c.toUpperCase());
+
+const sectionTables: Record<string, string> = {
+  users: "profiles", psychologists: "psychologists", clients: "client_records",
+  appointments: "appointments", finance: "payments", payments: "payments",
+  settlements: "settlements", onboarding: "client_records", availability: "availability_slots",
+  notes: "clinical_notes", earnings: "settlements", audit: "audit_logs", settings: "settings",
+  profile: "profiles", book: "availability_slots",
+};
+
+const sectionDescriptions: Record<string, string> = {
+  overview: "A clear view of the work that needs your attention.",
+  users: "Manage account access through the centre's role-control workflow.",
+  psychologists: "Psychologist profiles, fees and active status.",
+  clients: "Client onboarding and psychologist assignments.",
+  appointments: "Review upcoming sessions and appointment status.",
+  finance: "Payments, verification and centre revenue records.",
+  settlements: "Prepare, approve and record psychologist payouts.",
+  settings: "Booking rules, payment details and centre policies.",
+  audit: "A chronological record of important centre actions.",
+  onboarding: "Review new client records and assign the right support.",
+  availability: "Publish and manage your available session times.",
+  payments: "Check submitted transfer details and update payment status.",
+  notes: "Private clinical notes for your assigned clients.",
+  earnings: "Your settlements and payment history.",
+  book: "Choose an available time with an active psychologist.",
+  profile: "Your account information.",
+};
+
+function StatCard({ label, value: display, icon: Icon, detail }: {
+  label: string; value: string; icon: typeof Users; detail: string;
+}) {
+  return <div className="panel p-5">
+    <div className="flex items-center justify-between text-muted-foreground">
+      <span className="text-xs">{label}</span><Icon size={17} />
+    </div>
+    <p className="font-display text-2xl mt-3">{display}</p>
+    <p className="text-[11px] text-muted-foreground mt-1">{detail}</p>
+  </div>;
+}
+
+function Status({ children }: { children: string }) {
+  const good = ["Confirmed", "Confirmed / Paid", "Completed", "Approved", "Paid", "Active"].includes(children);
+  const bad = ["Cancelled", "Rejected", "No-show", "Declined", "Paused"].includes(children);
+  return <span className={`inline-flex rounded-full px-2.5 py-1 text-[10px] font-medium ${good ? "bg-emerald-50 text-emerald-700" : bad ? "bg-rose-50 text-rose-700" : "bg-amber-50 text-amber-800"}`}>{children || "—"}</span>;
+}
+
+function RecordTable({ rows, columns, empty }: { rows: Row[]; columns: [string, string][]; empty: string }) {
+  if (!rows.length) return <div className="panel p-8 text-center">
+    <div className="mx-auto mb-3 size-10 rounded-full bg-secondary flex items-center justify-center"><FileText size={18} /></div>
+    <p className="text-sm font-medium">Nothing here yet</p>
+    <p className="text-xs text-muted-foreground mt-2">{empty}</p>
+  </div>;
+  return <div className="panel overflow-hidden">
+    <div className="overflow-x-auto">
+      <table className="w-full text-left text-xs">
+        <thead className="bg-muted/70 text-muted-foreground"><tr>
+          {columns.map(([key, label]) => <th className="px-4 py-3 font-medium whitespace-nowrap" key={key}>{label}</th>)}
+        </tr></thead>
+        <tbody>{rows.map((row, i) => <tr key={value(row, "id") || value(row, "user_id") || i} className="border-t border-border">
+          {columns.map(([key]) => <td className="px-4 py-3.5 align-top max-w-[280px]" key={key}>
+            {key === "status" || key === "onboarding_status" ? <Status>{value(row, key)}</Status> :
+              key === "starts_at" || key.endsWith("_at") ? dateTime(row[key]) :
+              key.includes("pkr") || key.includes("fee") || key.includes("share") || key === "total_pkr" ? money(row[key]) :
+              <span className="break-words">{value(row, key) || "—"}</span>}
+          </td>)}
+        </tr>)}</tbody>
+      </table>
+    </div>
+  </div>;
+}
+
+export function Portal({ account, section, title }: {
+  account: SignedInAccount; section: string; title: string;
 }) {
   const router = useRouter();
   const menu = portalMenus[account.role];
   const heading = menu.find(([key]) => key === section)?.[1] ?? "Overview";
-  return (
-    <div className="fade-in">
-      <aside className="portal-sidebar sidebar-open">
-        <div className="px-5 pt-8 pb-7">
-          <Brand />
-        </div>
-        <nav className="px-4 space-y-1 flex-1 overflow-auto">
-          {menu.map(([key, label]) => (
-            <Link
-              className="sidebar-link"
-              key={key}
-              to="/portal/$role/$section"
-              params={{ role: account.role, section: key }}
-            >
-              {label}
-            </Link>
-          ))}
-        </nav>
-        <div className="p-4 border-t border-border space-y-2">
-          <p className="text-xs font-medium truncate">{account.name ?? account.email ?? "Signed in"}</p>
-          <p className="text-[10px] text-muted-foreground">{title} portal</p>
-          <Button
-            size="sm"
-            variant="outline"
-            className="w-full"
-            onClick={() => {
-              const { error } = lovable.auth.openAccount({ locale: "en" });
-              if (error) toast.error(error.message);
-            }}
-          >
-            Manage account
-          </Button>
-          <Button
-            size="sm"
-            className="w-full"
-            onClick={async () => {
-              const { error } = await lovable.auth.signOut({ callbackURL: "/" });
-              if (error) toast.error(error.message);
-              else await router.invalidate();
-            }}
-          >
-            Sign out
-          </Button>
-        </div>
-      </aside>
-      <div className="portal-main">
-        <main className="px-5 lg:px-8 py-7 max-w-[1600px] mx-auto">
-          <p className="eyebrow text-[9px] mb-2">Psychology for Soul · {title} workspace</p>
-          <h1 className="font-display text-3xl mb-6">{heading}</h1>
-          <section className="panel p-8">
-            <h2 className="font-medium text-sm mb-2">This page is not built yet.</h2>
-            <p className="text-xs text-muted-foreground leading-6">
-              Sign-in, roles and the saved records behind this portal are in place. The screens for
-              this section are still to be added.
-            </p>
-          </section>
-        </main>
+  const [rows, setRows] = useState<Row[]>([]);
+  const [allRows, setAllRows] = useState<Row[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [action, setAction] = useState<ActionState>({ busy: false, error: null });
+  const [form, setForm] = useState({ psychologistId: "", appointmentId: "", clientId: "", slotId: "", reference: "", note: "", startsAt: "", duration: "50", role: "client" });
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const table = sectionTables[section];
+      if (section === "overview") {
+        const requests: Promise<{ data: unknown; error: { message: string } | null }>[] = [];
+        if (account.role === "admin" || account.role === "operations") {
+          requests.push(supabase.from("appointments").select("*").order("starts_at", { ascending: false }).limit(8));
+          requests.push(supabase.from("payments").select("*").order("created_at", { ascending: false }).limit(8));
+          requests.push(supabase.from("client_records").select("*").limit(100));
+          requests.push(supabase.from("psychologists").select("*").limit(100));
+        } else if (account.role === "psychologist") {
+          requests.push(supabase.from("appointments").select("*").order("starts_at", { ascending: false }).limit(50));
+          requests.push(supabase.from("settlements").select("*").order("created_at", { ascending: false }).limit(20));
+          requests.push(supabase.from("client_records").select("*").limit(100));
+        } else {
+          requests.push(supabase.from("appointments").select("*").order("starts_at", { ascending: false }).limit(30));
+          requests.push(supabase.from("payments").select("*").order("created_at", { ascending: false }).limit(30));
+        }
+        const results = await Promise.all(requests);
+        const error = results.find((r) => r.error)?.error;
+        if (error) throw new Error(error.message);
+        setAllRows(results.flatMap((r) => (r.data ?? []) as Row[]));
+        setRows((results[0]?.data ?? []) as Row[]);
+      } else if (table) {
+        let query = supabase.from(table as "appointments").select("*").limit(100);
+        if (["appointments", "payments", "settlements", "clinical_notes", "audit_logs"].includes(table)) {
+          query = query.order("created_at", { ascending: false });
+        }
+        const { data, error } = await query;
+        if (error) throw new Error(error.message);
+        setRows((data ?? []) as Row[]);
+        setAllRows((data ?? []) as Row[]);
+      } else {
+        setRows([]); setAllRows([]);
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Could not load this section.";
+      toast.error(message);
+      setRows([]); setAllRows([]);
+    } finally { setLoading(false); }
+  }, [account.role, section]);
+
+  useEffect(() => { void load(); }, [load]);
+
+  const run = async (label: string, fn: () => Promise<{ error: { message: string } | null }>) => {
+    setAction({ busy: true, error: null });
+    try {
+      const result = await fn();
+      if (result.error) throw new Error(result.error.message);
+      toast.success(label);
+      await load();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "The action could not be completed.";
+      setAction({ busy: false, error: message });
+      toast.error(message);
+      return;
+    }
+    setAction({ busy: false, error: null });
+  };
+
+  const rpc = (name: string, args: Record<string, unknown>) =>
+    supabase.rpc(name as never, args as never) as unknown as Promise<{ error: { message: string } | null }>;
+
+  const handleSignOut = async () => {
+    const { error } = await lovable.auth.signOut({ callbackURL: "/" });
+    if (error) toast.error(error.message); else await router.invalidate();
+  };
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (section === "availability") {
+      if (!form.startsAt) return toast.error("Choose a date and time.");
+      await run("Availability added", async () => {
+        const { error } = await supabase.from("availability_slots").insert({
+          psychologist_id: account.psychologistId || form.psychologistId,
+          starts_at: new Date(form.startsAt).toISOString(),
+          duration_min: Number(form.duration),
+        });
+        return { error };
+      });
+    } else if (section === "notes") {
+      if (!form.appointmentId || !form.note.trim()) return toast.error("Choose an appointment and enter a note.");
+      const appointment = rows.find((r) => r.id === form.appointmentId);
+      if (!appointment) return toast.error("Appointment not found in your accessible records.");
+      await run("Clinical note saved", async () => {
+        const { error } = await supabase.from("clinical_notes").insert({
+          appointment_id: form.appointmentId, client_id: value(appointment, "client_id"),
+          psychologist_id: account.psychologistId ?? value(appointment, "psychologist_id"),
+          body: form.note.trim(),
+        });
+        return { error };
+      });
+      setForm((f) => ({ ...f, note: "" }));
+    } else if (section === "book") {
+      if (!form.slotId) return toast.error("Choose an available session time.");
+      await run("Appointment request created", async () => {
+        const { error } = await rpc("book_appointment", { _slot_id: form.slotId, _session_type: "Individual therapy" });
+        return { error };
+      });
+    }
+  };
+
+  const columnsBySection: Record<string, [string, string][]> = {
+    users: [["full_name", "Name"], ["email", "Email"], ["country", "Country"], ["currency", "Currency"]],
+    psychologists: [["name", "Psychologist"], ["focus_area", "Focus area"], ["languages", "Languages"], ["fee_pkr", "Fee (PKR)"], ["is_active", "Active"]],
+    clients: [["client_id", "Client ID"], ["psychologist_id", "Psychologist ID"], ["onboarding_status", "Onboarding"]],
+    onboarding: [["client_id", "Client ID"], ["psychologist_id", "Assigned psychologist"], ["onboarding_status", "Status"], ["updated_at", "Updated"]],
+    appointments: [["number", "Appointment"], ["starts_at", "Session time"], ["psychologist_id", "Psychologist"], ["status", "Status"]],
+    finance: [["number", "Payment"], ["appointment_id", "Appointment ID"], ["pkr_equivalent", "Amount (PKR)"], ["status", "Status"], ["created_at", "Created"]],
+    payments: [["number", "Payment"], ["appointment_id", "Appointment ID"], ["pkr_equivalent", "Amount (PKR)"], ["status", "Status"], ["created_at", "Created"]],
+    settlements: [["number", "Settlement"], ["psychologist_id", "Psychologist"], ["total_pkr", "Total (PKR)"], ["session_count", "Sessions"], ["status", "Status"]],
+    availability: [["starts_at", "Starts at"], ["duration_min", "Duration (min)"], ["is_booked", "Booked"]],
+    notes: [["appointment_id", "Appointment"], ["progress", "Progress"], ["created_at", "Created"], ["body", "Clinical note"]],
+    earnings: [["number", "Settlement"], ["total_pkr", "Total (PKR)"], ["session_count", "Sessions"], ["status", "Status"], ["created_at", "Created"]],
+    audit: [["created_at", "When"], ["actor_role", "Role"], ["action", "Action"], ["entity", "Record type"], ["summary", "Summary"]],
+    settings: [["min_booking_hours", "Booking notice (hours)"], ["centre_share_percent", "Centre share (%)"], ["bank_details", "Bank details"], ["cancellation_policy", "Cancellation policy"]],
+    profile: [["full_name", "Name"], ["email", "Email"], ["country", "Country"], ["phone", "Phone"], ["currency", "Currency"], ["timezone", "Timezone"]],
+    book: [["starts_at", "Available time"], ["psychologist_id", "Psychologist ID"], ["duration_min", "Duration (min)"]],
+  };
+
+  const stats = (() => {
+    if (account.role === "admin" || account.role === "operations") {
+      return [
+        ["Appointments", String(rows.length), "Recent appointment records", CalendarDays],
+        ["Clients", String(allRows.length), "Records visible to your role", Users],
+        ["Pending payments", String(allRows.filter((r) => ["Payment Submitted", "Under Verification"].includes(value(r, "status"))).length), "Awaiting review", CreditCard],
+        ["Payments in view", String(allRows.filter((r) => r.status !== undefined).length), "Recent payment records", Wallet],
+      ] as const;
+    }
+    if (account.role === "psychologist") return [
+      ["Appointments", String(rows.length), "Your accessible appointments", CalendarDays],
+      ["Settlements", String(allRows.filter((r) => r.total_pkr !== undefined).length), "Your payout records", Wallet],
+      ["Clients", String(allRows.filter((r) => r.onboarding_status !== undefined).length), "Assigned client records", Users],
+      ["Next step", "Review", "Keep session records up to date", FileText],
+    ] as const;
+    return [
+      ["Appointments", String(rows.length), "Your appointment records", CalendarDays],
+      ["Payments", String(allRows.filter((r) => r.pkr_equivalent !== undefined).length), "Your payment records", CreditCard],
+      ["Support", "Available", "Contact the centre for help", HeartHandshake],
+      ["Privacy", "Protected", "Only your permitted records are shown", ShieldCheck],
+    ] as const;
+  })();
+
+  const showForm = ["availability", "notes", "book"].includes(section);
+  const activeRows = section === "overview" ? rows : rows;
+  const columns = columnsBySection[section] ?? [];
+  const isPayments = section === "payments" || section === "finance";
+  const isAppointments = section === "appointments";
+  const isSettlements = section === "settlements";
+  const isOverview = section === "overview";
+
+  return <div className="min-h-screen bg-background fade-in">
+    <aside className="portal-sidebar sidebar-open">
+      <div className="px-5 pt-8 pb-7"><Brand /></div>
+      <div className="px-5 mb-4"><p className="eyebrow text-[9px]">{title} workspace</p></div>
+      <nav className="px-4 space-y-1 flex-1 overflow-auto">
+        {menu.map(([key, label]) => <Link className="sidebar-link" key={key} to="/portal/$role/$section"
+          params={{ role: account.role, section: key }}>{label}</Link>)}
+      </nav>
+      <div className="p-4 border-t border-border space-y-2">
+        <p className="text-xs font-medium truncate">{account.name ?? account.email ?? "Signed in"}</p>
+        <p className="text-[10px] text-muted-foreground">{title} account</p>
+        <Button size="sm" variant="outline" className="w-full" onClick={() => {
+          const { error } = lovable.auth.openAccount({ locale: "en" });
+          if (error) toast.error(error.message);
+        }}>Manage account <ArrowUpRight size={13} /></Button>
+        <Button size="sm" className="w-full" onClick={() => void handleSignOut()}>Sign out <LogOut size={13} /></Button>
       </div>
+    </aside>
+    <div className="portal-main">
+      <main className="px-5 lg:px-8 py-7 max-w-[1600px] mx-auto">
+        <div className="flex flex-wrap items-start justify-between gap-4 mb-7">
+          <div><p className="eyebrow text-[9px] mb-2">Psychology for Soul · {title} workspace</p>
+            <h1 className="font-display text-3xl">{heading}</h1>
+            <p className="text-xs text-muted-foreground mt-2">{sectionDescriptions[section] ?? "Your private centre workspace."}</p>
+          </div>
+          <Button variant="outline" size="sm" onClick={() => void load()} disabled={loading}><RefreshCw size={14} className="mr-2" />Refresh</Button>
+        </div>
+
+        {isOverview && <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-7">
+          {stats.map(([label, display, detail, Icon]) => <StatCard key={label} label={label} value={display} detail={detail} icon={Icon} />)}
+        </div>}
+
+        {showForm && <form className="panel p-5 mb-6 grid sm:grid-cols-2 lg:grid-cols-3 gap-4" onSubmit={(e) => void submit(e)}>
+          <div className="sm:col-span-2 lg:col-span-3"><h2 className="font-medium text-sm">{section === "availability" ? "Add availability" : section === "notes" ? "Add a clinical note" : "Request a session"}</h2>
+            <p className="text-xs text-muted-foreground mt-1">Changes are submitted to the centre database and checked against your account permissions.</p></div>
+          {section === "availability" && <>
+            {account.role !== "psychologist" && <label className="text-xs">Psychologist ID<input className="field mt-2" required value={form.psychologistId} onChange={(e) => setForm({ ...form, psychologistId: e.target.value })} placeholder="Psychologist record ID" /></label>}
+            <label className="text-xs">Date and time<input className="field mt-2" type="datetime-local" required value={form.startsAt} onChange={(e) => setForm({ ...form, startsAt: e.target.value })} /></label>
+            <label className="text-xs">Duration<select className="field mt-2" value={form.duration} onChange={(e) => setForm({ ...form, duration: e.target.value })}><option value="50">50 minutes</option><option value="45">45 minutes</option><option value="60">60 minutes</option></select></label>
+          </>}
+          {section === "notes" && <>
+            <label className="text-xs sm:col-span-2">Appointment<select className="field mt-2" required value={form.appointmentId} onChange={(e) => setForm({ ...form, appointmentId: e.target.value })}><option value="">Select an appointment</option>{rows.filter((r) => ["Confirmed", "Completed"].includes(value(r, "status"))).map((r) => <option key={value(r, "id")} value={value(r, "id")}>APT-{value(r, "number")} · {dateTime(r.starts_at)}</option>)}</select></label>
+            <label className="text-xs sm:col-span-2 lg:col-span-3">Clinical note<textarea className="field mt-2 min-h-28" required value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} placeholder="Record relevant session observations. Notes are private and access-controlled." /></label>
+          </>}
+          {section === "book" && <label className="text-xs sm:col-span-2">Available session<select className="field mt-2" required value={form.slotId} onChange={(e) => setForm({ ...form, slotId: e.target.value })}><option value="">Choose a time</option>{rows.filter((r) => !r.is_booked && new Date(value(r, "starts_at")).getTime() >= Date.now() + 24 * 3600000).map((r) => <option key={value(r, "id")} value={value(r, "id")}>{dateTime(r.starts_at)} · {value(r, "duration_min")} minutes</option>)}</select></label>}
+          <div className="sm:col-span-2 lg:col-span-3"><Button type="submit" disabled={action.busy}>{action.busy ? "Saving…" : "Submit"}</Button></div>
+        </form>}
+
+        {loading ? <div className="panel p-10 text-center text-sm text-muted-foreground">Loading your records…</div> :
+          isOverview ? <div className="grid xl:grid-cols-2 gap-5">
+            <section><div className="flex items-center justify-between mb-3"><h2 className="font-medium text-sm">Recent activity</h2><span className="text-[10px] text-muted-foreground">Latest records permitted for your role</span></div>
+              <RecordTable rows={rows.slice(0, 8)} columns={account.role === "client" ? [["number", "Appointment"], ["starts_at", "Session time"], ["status", "Status"]] : [["number", "Appointment"], ["starts_at", "Session time"], ["status", "Status"]]} empty="Your recent records will appear here." />
+            </section>
+            <section><div className="flex items-center justify-between mb-3"><h2 className="font-medium text-sm">Helpful shortcuts</h2></div>
+              <div className="grid sm:grid-cols-2 gap-3">{menu.filter(([key]) => key !== "overview").slice(0, 4).map(([key, label]) => <Link key={key} to="/portal/$role/$section" params={{ role: account.role, section: key }} className="panel p-4 flex items-center justify-between hover:border-primary/40 transition-colors"><span className="text-xs font-medium">{label}</span><ArrowUpRight size={15} className="text-primary" /></Link>)}</div>
+              <div className="panel p-5 mt-4 flex gap-3"><ShieldCheck className="text-primary shrink-0" size={18} /><p className="text-xs text-muted-foreground leading-5">Your view is limited by your account role and the database's row-level access rules. Clinical notes are not shown in general centre reports.</p></div>
+            </section>
+          </div> : <section>
+            <div className="flex items-center justify-between mb-3"><h2 className="font-medium text-sm">{heading}</h2><span className="text-[10px] text-muted-foreground">{rows.length} record(s)</span></div>
+            <RecordTable rows={activeRows} columns={columns} empty="Records will appear here when they are created or assigned." />
+          </section>
+        }
+
+        {!loading && isPayments && <section className="panel p-5 mt-5">
+          <h2 className="font-medium text-sm mb-3">Payment review actions</h2>
+          <p className="text-xs text-muted-foreground mb-4">Only staff can review submitted payments. The database enforces the allowed status transitions.</p>
+          <div className="space-y-3">{rows.filter((r) => ["Payment Submitted", "Under Verification"].includes(value(r, "status"))).map((r) => <div key={value(r, "id")} className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
+            <div><p className="text-xs font-medium">Payment #{value(r, "number")} · {money(r.pkr_equivalent)}</p><p className="text-[10px] text-muted-foreground">Reference: {value(r, "reference") || "Not supplied"} · {value(r, "status")}</p></div>
+            <div className="flex gap-2">{value(r, "status") === "Payment Submitted" && <Button size="sm" variant="outline" disabled={action.busy} onClick={() => void run("Payment moved to verification", () => rpc("review_payment", { _payment_id: value(r, "id"), _status: "Under Verification" }))}>Verify</Button>}
+              <Button size="sm" disabled={action.busy} onClick={() => void run("Payment confirmed", () => rpc("review_payment", { _payment_id: value(r, "id"), _status: "Confirmed / Paid" }))}>Confirm payment</Button>
+              <Button size="sm" variant="destructive" disabled={action.busy} onClick={() => void run("Payment rejected", () => rpc("review_payment", { _payment_id: value(r, "id"), _status: "Rejected" }))}>Reject</Button></div>
+          </div>)}</div>
+        </section>}
+
+        {!loading && isAppointments && <section className="panel p-5 mt-5">
+          <h2 className="font-medium text-sm mb-3">Appointment actions</h2>
+          <div className="space-y-3">{rows.filter((r) => value(r, "status") === "Confirmed" && (account.role === "psychologist" || account.role === "admin")).map((r) => <div key={value(r, "id")} className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
+            <div><p className="text-xs font-medium">APT-{value(r, "number")}</p><p className="text-[10px] text-muted-foreground">{dateTime(r.starts_at)}</p></div>
+            <div className="flex gap-2"><Button size="sm" onClick={() => void run("Session marked completed", () => rpc("record_session_outcome", { _appointment_id: value(r, "id"), _outcome: "Completed" }))}>Completed</Button><Button size="sm" variant="outline" onClick={() => void run("Session marked no-show", () => rpc("record_session_outcome", { _appointment_id: value(r, "id"), _outcome: "No-show" }))}>No-show</Button></div>
+          </div>)}</div>
+        </section>}
+
+        {!loading && isSettlements && <section className="panel p-5 mt-5">
+          <h2 className="font-medium text-sm mb-3">Settlement workflow</h2>
+          {account.role === "operations" || account.role === "admin" ? <form className="flex flex-wrap gap-3 items-end" onSubmit={(e) => { e.preventDefault(); if (!form.psychologistId.trim()) return; void run("Settlement prepared", () => rpc("prepare_settlement", { _psychologist_id: form.psychologistId.trim() })); }}>
+            <label className="text-xs flex-1 min-w-64">Psychologist record ID<input className="field mt-2" value={form.psychologistId} onChange={(e) => setForm({ ...form, psychologistId: e.target.value })} placeholder="Paste psychologist ID" required /></label><Button type="submit" disabled={action.busy}>Prepare settlement</Button>
+          </form> : <p className="text-xs text-muted-foreground">Your payout records are listed above. The centre will update the status after approval and payment.</p>}
+          {account.role === "admin" && <div className="space-y-3 mt-5">{rows.filter((r) => value(r, "status") === "Prepared" || value(r, "status") === "Approved").map((r) => <div key={value(r, "id")} className="flex flex-wrap justify-between items-center gap-3 border-t border-border pt-3"><p className="text-xs">SET-{value(r, "number")} · {money(r.total_pkr)} · {value(r, "status")}</p><div className="flex gap-2">{value(r, "status") === "Prepared" && <><Button size="sm" onClick={() => void run("Settlement approved", () => rpc("review_settlement", { _settlement_id: value(r, "id"), _status: "Approved" }))}>Approve</Button><Button size="sm" variant="outline" onClick={() => void run("Settlement rejected", () => rpc("review_settlement", { _settlement_id: value(r, "id"), _status: "Rejected" }))}>Reject</Button></>}{value(r, "status") === "Approved" && <Button size="sm" onClick={() => void run("Settlement marked paid", () => rpc("review_settlement", { _settlement_id: value(r, "id"), _status: "Paid" }))}>Mark paid</Button>}</div></div>)}</div>}
+        </section>}
+
+        {action.error && <p role="alert" className="text-xs text-destructive mt-4">{action.error}</p>}
+        <p className="text-[10px] text-muted-foreground mt-8">Private workspace · All actions are subject to your role permissions and server-side database rules.</p>
+      </main>
     </div>
-  );
+  </div>;
 }
