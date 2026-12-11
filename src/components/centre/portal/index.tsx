@@ -142,7 +142,7 @@ export function Portal({ account, section, title }: {
         if (["appointments", "payments", "settlements", "clinical_notes", "audit_logs"].includes(table)) {
           query = query.order("created_at", { ascending: false });
         }
-        const { data, error } = await query;
+        if (section === "profile") query = query.eq("user_id", account.userId);\n        const { data, error } = await query;
         if (error) throw new Error(error.message);
         setRows((data ?? []) as Row[]);
         setAllRows((data ?? []) as Row[]);
@@ -217,7 +217,7 @@ export function Portal({ account, section, title }: {
   };
 
   const columnsBySection: Record<string, [string, string][]> = {
-    users: [["full_name", "Name"], ["email", "Email"], ["country", "Country"], ["currency", "Currency"]],
+    users: [["user_id", "Account ID"], ["full_name", "Name"], ["email", "Email"], ["country", "Country"], ["currency", "Currency"]],
     psychologists: [["name", "Psychologist"], ["focus_area", "Focus area"], ["languages", "Languages"], ["fee_pkr", "Fee (PKR)"], ["is_active", "Active"]],
     clients: [["client_id", "Client ID"], ["psychologist_id", "Psychologist ID"], ["onboarding_status", "Onboarding"]],
     onboarding: [["client_id", "Client ID"], ["psychologist_id", "Assigned psychologist"], ["onboarding_status", "Status"], ["updated_at", "Updated"]],
