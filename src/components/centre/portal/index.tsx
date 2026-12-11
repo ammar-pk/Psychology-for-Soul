@@ -113,7 +113,9 @@ export function Portal({ account, section, title }: {
   const heading = menu.find(([key]) => key === section)?.[1] ?? "Overview";
   const [rows, setRows] = useState<Row[]>([]);
   const [allRows, setAllRows] = useState<Row[]>([]);
-  const [appointmentOptions, setAppointmentOptions] = useState<Row[]>([]);\n  const [slotOptions, setSlotOptions] = useState<Row[]>([]);\n  const [selectedSlots, setSelectedSlots] = useState<Record<string, string>>({});
+  const [appointmentOptions, setAppointmentOptions] = useState<Row[]>([]);
+  const [slotOptions, setSlotOptions] = useState<Row[]>([]);
+  const [selectedSlots, setSelectedSlots] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [action, setAction] = useState<ActionState>({ busy: false, error: null });
   const [form, setForm] = useState({ psychologistId: "", appointmentId: "", clientId: "", slotId: "", reference: "", note: "", startsAt: "", duration: "50", role: "client", paymentId: "", feePkr: "5000", active: "false", minBookingHours: "24", centreShare: "30", bankDetails: "", cancellationPolicy: "", reason: "", fullName: "", country: "", phone: "", currency: "PKR", timezone: "Asia/Karachi" });
