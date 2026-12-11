@@ -2,9 +2,8 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useRouter } from "@tanstack/react-router";
 import { toast } from "sonner";
 import {
-  Activity, ArrowUpRight, CalendarDays, CheckCircle2, Clock3, CreditCard,
-  FileText, HeartHandshake, LayoutDashboard, LogOut, RefreshCw, ShieldCheck,
-  Users, Wallet, XCircle,
+  ArrowUpRight, CalendarDays, CreditCard, FileText, HeartHandshake, LogOut,
+  RefreshCw, ShieldCheck, Users, Wallet,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -148,15 +147,27 @@ export function Portal({ account, section, title }: {
         if (error) throw new Error(error.message);
         setRows((data ?? []) as Row[]);
         setAllRows((data ?? []) as Row[]);
+        if (section === "notes") {
+          const { data: appointments, error: appointmentsError } = await supabase
+            .from("appointments")
+            .select("*")
+            .in("status", ["Confirmed", "Completed"])
+            .order("starts_at", { ascending: false })
+            .limit(100);
+          if (appointmentsError) throw new Error(appointmentsError.message);
+          setAppointmentOptions((appointments ?? []) as Row[]);
+        } else {
+          setAppointmentOptions([]);
+        }
       } else {
-        setRows([]); setAllRows([]);
+        setRows([]); setAllRows([]); setAppointmentOptions([]);
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : "Could not load this section.";
       toast.error(message);
       setRows([]); setAllRows([]);
     } finally { setLoading(false); }
-  }, [account.role, section]);
+  }, [account.role, account.userId, section]);
 
   useEffect(() => { void load(); }, [load]);
 
