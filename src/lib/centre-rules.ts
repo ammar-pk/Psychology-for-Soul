@@ -14,7 +14,6 @@ export const portalMenus: Record<Role, [string, string][]> = {
   admin: [
     ["overview", "Overview"],
     ["notifications", "Notifications"],
-    ["notifications", "Notifications"],
     ["users", "Users & roles"],
     ["psychologists", "Psychologists"],
     ["clients", "Clients"],
