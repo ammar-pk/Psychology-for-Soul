@@ -31,8 +31,10 @@ use the editor.
 
 <!-- LOVABLE:END -->
 
-## Prototype architecture
+## Architecture
 
-- Keep fictional demonstration state in the shared React demo provider, never durable storage; this milestone must not hold real clinical or financial records.
-- Public content uses separate top-level routes; demonstration portals share `/portal/$role/$section` and are explicitly public simulations, not authenticated staff surfaces.
-- Centralize currency, timezone and payment-to-booking rules in the browser-safe demo data module so future secure services can replace demonstration state independently of presentation.
+- Portals run on Lovable Cloud tables with Lovable Auth sign-in; access is enforced by database policies and workflow functions, never by hiding screens alone. Why: the centre requires real role separation.
+- One role per account in `user_roles`; staff roles come only from an email invitation or an Admin, new sign-ups become clients. Why: nobody may promote themselves.
+- Status changes (booking, payment, settlement, role) go through the database workflow functions, not direct table writes. Why: keeps rules and the activity log in one place.
+- `/portal/$role/$section` is guarded by the account's real role; menus live in `src/lib/centre-rules.ts`.
+- `src/lib/demo-data.ts` and the demo provider now serve only public-page display content (currency picker, placeholder profiles), never portal records.

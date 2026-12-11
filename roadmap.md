@@ -6,7 +6,7 @@ Milestone one (public site + demonstration portals) and the prototype review ref
 
 - [x] Saved records, roles and access rules enforced in the database
 - [x] First Admin invitation for ammarbaloch786@gmail.com
-- [ ] Sign-in, role routing and portal shell
+- [x] Sign-in, role routing and portal shell (login page still shows the old demonstration cards; untested in the browser)
 - [ ] Admin portal
 - [ ] Operations portal
 - [ ] Psychologist portal
