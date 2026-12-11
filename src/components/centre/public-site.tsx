@@ -1,4 +1,6 @@
 import { useState, type ReactNode } from "react";
+import { SignInCard } from "@lovable.dev/lovable-auth-js";
+import { lovable } from "@/integrations/lovable-client";
 import { Link } from "@tanstack/react-router";
 import {
   ArrowRight,
@@ -830,35 +832,36 @@ export function TimezoneSelect({
   );
 }
 export function LoginPage() {
+  const [flow, setFlow] = useState<"sign-in" | "sign-up">("sign-in");
   return (
     <PublicLayout>
-      <main className="container-wide py-16 max-w-3xl">
+      <main className="container-wide py-16 max-w-xl">
         <PageHeading
-          eyebrow="Your space"
-          title="Welcome to your demonstration portal."
-          description="Real sign-in and registration will be connected securely in a later milestone. For now, explore the fictional experience—no password or personal information needed."
+          eyebrow="Your private workspace"
+          title={flow === "sign-in" ? "Welcome back." : "Create your account."}
+          description="Sign in securely to access your personal workspace. New registrations receive client access by default; staff access is invitation-only."
         />
-        <div className="grid sm:grid-cols-2 gap-4">
-          {[
-            ["client", "Client", "Your appointments, payments, and support."],
-            ["psychologist", "Psychologist", "Scheduling, assigned clients, and earnings."],
-            ["admin", "Centre management", "A clear view of centre operations."],
-            ["operations", "Operations", "Onboarding, bookings, and client assistance."],
-          ].map(([role, title, text]) => (
-            <Link
-              className="service-card"
-              key={role}
-              to="/portal/$role/$section"
-              params={{ role: role ?? "client", section: "overview" }}
+        <div className="panel p-6 sm:p-8">
+          <SignInCard
+            client={lovable.auth}
+            methods={["email"]}
+            callbackURL="/portal/client/overview"
+            flow={flow}
+          />
+          <div className="border-t border-border mt-6 pt-5 text-center text-xs text-muted-foreground">
+            {flow === "sign-in" ? "New to Psychology for Soul?" : "Already have an account?"}
+            <button
+              type="button"
+              className="ml-2 text-primary font-medium hover:underline"
+              onClick={() => setFlow(flow === "sign-in" ? "sign-up" : "sign-in")}
             >
-              <h2 className="font-display text-xl mb-3">{title}</h2>
-              <p className="text-xs text-muted-foreground mb-5">{text}</p>
-              <span className="flex items-center text-xs gap-2 text-primary">
-                Open demonstration <ArrowRight size={14} />
-              </span>
-            </Link>
-          ))}
+              {flow === "sign-in" ? "Create an account" : "Sign in"}
+            </button>
+          </div>
         </div>
+        <p className="text-[11px] text-muted-foreground text-center leading-6 mt-5">
+          Your password and verification steps are handled by the secure sign-in provider. Please do not share your password with the centre.
+        </p>
       </main>
     </PublicLayout>
   );
