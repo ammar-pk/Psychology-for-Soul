@@ -34,7 +34,7 @@ const sectionTables: Record<string, string> = {
   users: "profiles", psychologists: "psychologists", clients: "client_records",
   appointments: "appointments", finance: "payments", payments: "payments",
   settlements: "settlements", onboarding: "client_records", availability: "availability_slots",
-  notes: "clinical_notes", earnings: "settlements", audit: "audit_logs", settings: "settings", notifications: "notifications",
+  notes: "clinical_notes", clinical_notes: "clinical_notes", clinical_access: "clinical_access_requests", earnings: "settlements", audit: "audit_logs", settings: "settings", notifications: "notifications",
   profile: "profiles", book: "availability_slots",
 };
 
@@ -51,7 +51,7 @@ const sectionDescriptions: Record<string, string> = {
   onboarding: "Review new client records and assign the right support.",
   availability: "Publish and manage your available session times.",
   payments: "Check submitted transfer details and update payment status.",
-  notes: "Private clinical notes for your assigned clients.",
+  notes: "Private clinical notes for your assigned clients.",\n  clinical_access: "Review requests for time-limited access to clinical notes.",\n  clinical_notes: "Only notes covered by an approved, unexpired access request are visible.",
   earnings: "Your settlements and payment history.",
   book: "Choose an available time with an active psychologist.",
   profile: "Your account information.",
@@ -114,7 +114,7 @@ export function Portal({ account, section, title }: {
   const [appointmentOptions, setAppointmentOptions] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [action, setAction] = useState<ActionState>({ busy: false, error: null });
-  const [form, setForm] = useState({ psychologistId: "", appointmentId: "", clientId: "", slotId: "", reference: "", note: "", startsAt: "", duration: "50", role: "client", paymentId: "", feePkr: "5000", active: "false", minBookingHours: "24", centreShare: "30", bankDetails: "", cancellationPolicy: "", fullName: "", country: "", phone: "", currency: "PKR", timezone: "Asia/Karachi" });
+  const [form, setForm] = useState({ psychologistId: "", appointmentId: "", clientId: "", slotId: "", reference: "", note: "", startsAt: "", duration: "50", role: "client", paymentId: "", feePkr: "5000", active: "false", minBookingHours: "24", centreShare: "30", bankDetails: "", cancellationPolicy: "", reason: "", fullName: "", country: "", phone: "", currency: "PKR", timezone: "Asia/Karachi" });
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -246,7 +246,7 @@ export function Portal({ account, section, title }: {
         return { error };
       });
       setForm((f) => ({ ...f, note: "" }));
-    } else if (section === "payments" && account.role === "client") {
+    } else if (section === "clinical_access" && account.role === "admin") {\n      if (!form.clientId.trim() || !form.psychologistId.trim() || !form.reason.trim()) return toast.error("Enter the client, psychologist and reason for access.");\n      await run("Clinical access request sent", async () => {\n        const { error } = await supabase.from("clinical_access_requests").insert({ admin_user_id: account.userId, client_id: form.clientId.trim(), psychologist_id: form.psychologistId.trim(), reason: form.reason.trim() });\n        return { error };\n      });\n      setForm((current) => ({ ...current, reason: "" }));\n    } else if (section === "payments" && account.role === "client") {
       if (!form.paymentId || !form.reference.trim()) return toast.error("Select a payment and enter the transfer reference.");
       await run("Payment details submitted for verification", () =>
         rpc("submit_payment_proof", {
@@ -313,7 +313,7 @@ export function Portal({ account, section, title }: {
     payments: [["number", "Payment"], ["appointment_id", "Appointment ID"], ["pkr_equivalent", "Amount (PKR)"], ["status", "Status"], ["created_at", "Created"]],
     settlements: [["number", "Settlement"], ["psychologist_id", "Psychologist"], ["total_pkr", "Total (PKR)"], ["session_count", "Sessions"], ["status", "Status"]],
     availability: [["starts_at", "Starts at"], ["duration_min", "Duration (min)"], ["is_booked", "Booked"]],
-    notes: [["appointment_id", "Appointment"], ["progress", "Progress"], ["created_at", "Created"], ["body", "Clinical note"]],
+    clinical_access: [["client_id", "Client"], ["psychologist_id", "Psychologist"], ["reason", "Reason"], ["status", "Status"], ["created_at", "Requested"]],\n    clinical_notes: [["client_id", "Client"], ["appointment_id", "Appointment"], ["progress", "Progress"], ["created_at", "Created"], ["body", "Clinical note"]],\n    notes: [["appointment_id", "Appointment"], ["progress", "Progress"], ["created_at", "Created"], ["body", "Clinical note"]],
     earnings: [["number", "Settlement"], ["total_pkr", "Total (PKR)"], ["session_count", "Sessions"], ["status", "Status"], ["created_at", "Created"]],
     audit: [["created_at", "When"], ["actor_role", "Role"], ["action", "Action"], ["entity", "Record type"], ["summary", "Summary"]],
     settings: [["min_booking_hours", "Booking notice (hours)"], ["centre_share_percent", "Centre share (%)"], ["bank_details", "Bank details"], ["cancellation_policy", "Cancellation policy"]],
@@ -345,7 +345,7 @@ export function Portal({ account, section, title }: {
     ] as const;
   })();
 
-  const showForm = ["availability", "notes", "book"].includes(section) || (section === "psychologists" && account.role === "admin") || section === "profile" || (section === "settings" && account.role === "admin") || (section === "payments" && account.role === "client") || (section === "users" && account.role === "admin") || (section === "onboarding" && (account.role === "admin" || account.role === "operations"));
+  const showForm = ["availability", "notes", "book"].includes(section) || (section === "clinical_access" && account.role === "admin") || (section === "psychologists" && account.role === "admin") || section === "profile" || (section === "settings" && account.role === "admin") || (section === "payments" && account.role === "client") || (section === "users" && account.role === "admin") || (section === "onboarding" && (account.role === "admin" || account.role === "operations"));
   const activeRows = section === "overview" ? rows : rows;
   const columns = columnsBySection[section] ?? [];
   const isPayments = section === "payments" || section === "finance";
@@ -394,7 +394,7 @@ export function Portal({ account, section, title }: {
             <label className="text-xs">Date and time<input className="field mt-2" type="datetime-local" required value={form.startsAt} onChange={(e) => setForm({ ...form, startsAt: e.target.value })} /></label>
             <label className="text-xs">Duration<select className="field mt-2" value={form.duration} onChange={(e) => setForm({ ...form, duration: e.target.value })}><option value="50">50 minutes</option><option value="45">45 minutes</option><option value="60">60 minutes</option></select></label>
           </>}
-          {section === "notes" && <>
+          {section === "clinical_access" && account.role === "admin" && <>\n            <label className="text-xs">Client user ID<input className="field mt-2" required value={form.clientId} onChange={(e) => setForm({ ...form, clientId: e.target.value })} /></label>\n            <label className="text-xs">Assigned psychologist ID<input className="field mt-2" required value={form.psychologistId} onChange={(e) => setForm({ ...form, psychologistId: e.target.value })} /></label>\n            <label className="text-xs sm:col-span-2">Reason for access<textarea className="field mt-2" required value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} placeholder="Explain the operational reason. Access expires after seven days if approved." /></label>\n          </>}\n          {section === "notes" && <>
             <label className="text-xs sm:col-span-2">Appointment<select className="field mt-2" required value={form.appointmentId} onChange={(e) => setForm({ ...form, appointmentId: e.target.value })}><option value="">Select an appointment</option>{appointmentOptions.map((r) => <option key={value(r, "id")} value={value(r, "id")}>APT-{value(r, "number")} · {dateTime(r.starts_at)}</option>)}</select></label>
             <label className="text-xs sm:col-span-2 lg:col-span-3">Clinical note<textarea className="field mt-2 min-h-28" required value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} placeholder="Record relevant session observations. Notes are private and access-controlled." /></label>
           </>}
@@ -446,6 +446,15 @@ export function Portal({ account, section, title }: {
             <RecordTable rows={activeRows} columns={columns} empty="Records will appear here when they are created or assigned." />
           </section>
         }
+
+        {!loading && section === "clinical_access" && account.role === "psychologist" && <section className="panel p-5 mt-5">
+          <h2 className="font-medium text-sm mb-3">Access decisions</h2>
+          <p className="text-xs text-muted-foreground mb-4">Approving a request grants the requesting Admin access to this client's notes for seven days. Declining keeps the notes private.</p>
+          <div className="space-y-3">{rows.filter((r) => value(r, "status") === "Requested").map((row) => <div key={value(row, "id")} className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
+            <div><p className="text-xs font-medium">Client: {value(row, "client_id")}</p><p className="text-[11px] text-muted-foreground mt-1">{value(row, "reason")}</p></div>
+            <div className="flex gap-2"><Button size="sm" onClick={() => void run("Clinical access approved for seven days", () => rpc("decide_clinical_access", { _request_id: value(row, "id"), _approve: true }))}>Approve</Button><Button size="sm" variant="outline" onClick={() => void run("Clinical access declined", () => rpc("decide_clinical_access", { _request_id: value(row, "id"), _approve: false }))}>Decline</Button></div>
+          </div>)}</div>
+        </section>}
 
         {!loading && isNotifications && <section className="panel p-5 mt-5">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
