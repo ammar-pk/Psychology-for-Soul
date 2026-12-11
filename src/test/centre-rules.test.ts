@@ -17,8 +17,18 @@ import {
   paymentStatuses,
   paymentsForRole,
 } from "@/lib/demo-data";
+import { sectionAllowed } from "@/lib/centre-rules";
 
 describe("Centre demonstration rules", () => {
+  it("shows notifications in every role while restricting clinical notes to approved roles", () => {
+    for (const role of ["admin", "operations", "psychologist", "client"] as const) {
+      expect(sectionAllowed(role, "notifications")).toBe(true);
+    }
+    expect(sectionAllowed("admin", "clinical_notes")).toBe(true);
+    expect(sectionAllowed("psychologist", "clinical_access")).toBe(true);
+    expect(sectionAllowed("client", "clinical_notes")).toBe(false);
+    expect(sectionAllowed("operations", "clinical_notes")).toBe(false);
+  });
   it("defaults to PKR for financial display", () => expect(money(5000)).toBe("PKR 5,000"));
 
   it("supports the six requested currencies", () =>
