@@ -113,7 +113,7 @@ export function Portal({ account, section, title }: {
   const heading = menu.find(([key]) => key === section)?.[1] ?? "Overview";
   const [rows, setRows] = useState<Row[]>([]);
   const [allRows, setAllRows] = useState<Row[]>([]);
-  const [appointmentOptions, setAppointmentOptions] = useState<Row[]>([]);
+  const [appointmentOptions, setAppointmentOptions] = useState<Row[]>([]);\n  const [slotOptions, setSlotOptions] = useState<Row[]>([]);\n  const [selectedSlots, setSelectedSlots] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [action, setAction] = useState<ActionState>({ busy: false, error: null });
   const [form, setForm] = useState({ psychologistId: "", appointmentId: "", clientId: "", slotId: "", reference: "", note: "", startsAt: "", duration: "50", role: "client", paymentId: "", feePkr: "5000", active: "false", minBookingHours: "24", centreShare: "30", bankDetails: "", cancellationPolicy: "", reason: "", fullName: "", country: "", phone: "", currency: "PKR", timezone: "Asia/Karachi" });
@@ -154,6 +154,18 @@ export function Portal({ account, section, title }: {
         if (error) throw new Error(error.message);
         setRows((data ?? []) as Row[]);
         setAllRows((data ?? []) as Row[]);
+        if (section === "appointments" && (account.role === "admin" || account.role === "operations")) {
+          const { data: slots, error: slotsError } = await supabase
+            .from("availability_slots")
+            .select("*")
+            .eq("is_booked", false)
+            .order("starts_at", { ascending: true })
+            .limit(200);
+          if (slotsError) throw new Error(slotsError.message);
+          setSlotOptions((slots ?? []) as Row[]);
+        } else {
+          setSlotOptions([]);
+        }
         if (section === "profile" && data?.[0]) {
           const current = data[0] as unknown as Row;
           setForm((previous) => ({
@@ -490,6 +502,22 @@ export function Portal({ account, section, title }: {
               <Button size="sm" disabled={action.busy} onClick={() => void run("Payment confirmed", () => rpc("review_payment", { _payment_id: value(r, "id"), _status: "Confirmed / Paid" }))}>Confirm payment</Button>
               <Button size="sm" variant="destructive" disabled={action.busy} onClick={() => void run("Payment rejected", () => rpc("review_payment", { _payment_id: value(r, "id"), _status: "Rejected" }))}>Reject</Button></div>
           </div>)}</div>
+        </section>}
+
+        {!loading && isAppointments && (account.role === "admin" || account.role === "operations") && <section className="panel p-5 mt-5">
+          <h2 className="font-medium text-sm mb-3">Reschedule requests</h2>
+          <div className="space-y-3">{rows.filter((row) => row.reschedule_requested).map((row) => {
+            const appointmentId = value(row, "id");
+            const available = slotOptions.filter((slot) => value(slot, "psychologist_id") === value(row, "psychologist_id"));
+            return <div key={appointmentId} className="flex flex-wrap items-end justify-between gap-3 border-t border-border pt-3">
+              <div className="min-w-48"><p className="text-xs font-medium">APT-{value(row, "number")}</p><p className="text-[10px] text-muted-foreground mt-1">{value(row, "reschedule_note") || "Client requested a new time."}</p></div>
+              <div className="flex flex-1 flex-wrap gap-2 items-end">
+                <label className="text-xs flex-1 min-w-56">New session time<select className="field mt-2" value={selectedSlots[appointmentId] ?? ""} onChange={(event) => setSelectedSlots((current) => ({ ...current, [appointmentId]: event.target.value }))}><option value="">Select an available time</option>{available.map((slot) => <option key={value(slot, "id")} value={value(slot, "id")}>{dateTime(slot.starts_at)} · {value(slot, "duration_min")} min</option>)}</select></label>
+                <Button size="sm" disabled={action.busy || !selectedSlots[appointmentId]} onClick={() => void run("Appointment rescheduled", () => rpc("reschedule_appointment", { _appointment_id: appointmentId, _slot_id: selectedSlots[appointmentId] }))}>Confirm reschedule</Button>
+              </div>
+            </div>;
+          })}</div>
+          {!rows.some((row) => row.reschedule_requested) && <p className="text-xs text-muted-foreground">No reschedule requests are waiting for review.</p>}
         </section>}
 
         {!loading && isAppointments && (account.role === "psychologist" || account.role === "admin" || account.role === "client") && <section className="panel p-5 mt-5">
