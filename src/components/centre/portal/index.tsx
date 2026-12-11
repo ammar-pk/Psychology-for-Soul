@@ -120,7 +120,7 @@ export function Portal({ account, section, title }: {
   const [psychologistOptions, setPsychologistOptions] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [action, setAction] = useState<ActionState>({ busy: false, error: null });
-  const [form, setForm] = useState({ psychologistId: "", appointmentId: "", clientId: "", slotId: "", reference: "", note: "", startsAt: "", duration: "50", role: "client", paymentId: "", feePkr: "5000", active: "false", minBookingHours: "24", centreShare: "30", bankDetails: "", cancellationPolicy: "", reason: "", fullName: "", country: "", phone: "", currency: "PKR", timezone: "Asia/Karachi" });
+  const [form, setForm] = useState({ psychologistId: "", appointmentId: "", clientId: "", slotId: "", reference: "", note: "", startsAt: "", duration: "50", role: "client", paymentId: "", feePkr: "5000", active: "false", psychologistName: "", focusArea: "", languages: "", bio: "", minBookingHours: "24", centreShare: "30", bankDetails: "", cancellationPolicy: "", reason: "", fullName: "", country: "", phone: "", currency: "PKR", timezone: "Asia/Karachi" });
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -297,7 +297,15 @@ export function Portal({ account, section, title }: {
     } else if (section === "psychologists" && account.role === "admin") {
       if (!form.psychologistId.trim()) return toast.error("Enter the psychologist record ID.");
       await run("Psychologist profile updated", async () => {
-        const { error } = await supabase.from("psychologists").update({ fee_pkr: Number(form.feePkr), is_active: form.active === "true" }).eq("id", form.psychologistId.trim());
+        if (!form.psychologistName.trim()) return toast.error("Enter the psychologist's public name.");
+        const { error } = await supabase.from("psychologists").update({
+          name: form.psychologistName.trim(),
+          focus_area: form.focusArea.trim(),
+          languages: form.languages.trim(),
+          bio: form.bio.trim(),
+          fee_pkr: Number(form.feePkr),
+          is_active: form.active === "true",
+        }).eq("id", form.psychologistId.trim());
         return { error };
       });
     } else if (section === "profile") {
@@ -439,8 +447,15 @@ export function Portal({ account, section, title }: {
             <label className="text-xs">Bank transfer reference<input className="field mt-2" required value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} placeholder="Your transaction reference" /></label>
           </>}
           {section === "psychologists" && account.role === "admin" && <>
-            <label className="text-xs sm:col-span-2">Psychologist record ID<input className="field mt-2" required value={form.psychologistId} onChange={(e) => setForm({ ...form, psychologistId: e.target.value })} placeholder="Copy the ID from the table below" /></label>
+            <label className="text-xs sm:col-span-2">Psychologist<select className="field mt-2" required value={form.psychologistId} onChange={(e) => {
+              const selected = rows.find((row) => value(row, "id") === e.target.value);
+              setForm({ ...form, psychologistId: e.target.value, psychologistName: selected ? value(selected, "name") : "", focusArea: selected ? value(selected, "focus_area") : "", languages: selected ? value(selected, "languages") : "", bio: selected ? value(selected, "bio") : "", feePkr: selected ? value(selected, "fee_pkr") : "5000", active: selected?.is_active ? "true" : "false" });
+            }}><option value="">Choose a psychologist</option>{rows.map((row) => <option key={value(row, "id")} value={value(row, "id")}>{value(row, "name")} · {row.is_active ? "Active" : "Inactive"}</option>)}</select></label>
+            <label className="text-xs">Public name<input className="field mt-2" required value={form.psychologistName} onChange={(e) => setForm({ ...form, psychologistName: e.target.value })} /></label>
             <label className="text-xs">Session fee (PKR)<input className="field mt-2" type="number" min="0" value={form.feePkr} onChange={(e) => setForm({ ...form, feePkr: e.target.value })} /></label>
+            <label className="text-xs">Focus areas<input className="field mt-2" value={form.focusArea} onChange={(e) => setForm({ ...form, focusArea: e.target.value })} /></label>
+            <label className="text-xs">Languages<input className="field mt-2" value={form.languages} onChange={(e) => setForm({ ...form, languages: e.target.value })} /></label>
+            <label className="text-xs sm:col-span-2 lg:col-span-3">Public bio<textarea className="field mt-2" value={form.bio} onChange={(e) => setForm({ ...form, bio: e.target.value })} /></label>
             <label className="text-xs">Public booking status<select className="field mt-2" value={form.active} onChange={(e) => setForm({ ...form, active: e.target.value })}><option value="false">Inactive</option><option value="true">Active</option></select></label>
           </>}
           {section === "profile" && <>
