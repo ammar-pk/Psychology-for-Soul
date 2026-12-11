@@ -91,7 +91,9 @@ function RecordTable({ rows, columns, empty }: { rows: Row[]; columns: [string, 
           {columns.map(([key]) => <td className="px-4 py-3.5 align-top max-w-[280px]" key={key}>
             {key === "status" || key === "onboarding_status" ? <Status>{value(row, key)}</Status> :
               key === "starts_at" || key.endsWith("_at") ? dateTime(row[key]) :
-              key.includes("pkr") || key.includes("fee") || key.includes("share") || key === "total_pkr" ? money(row[key]) :
+              key === "centre_share_percent" ? `${value(row, key)}%` :
+              key === "is_active" || key === "is_booked" ? (row[key] ? "Yes" : "No") :
+              key.includes("pkr") || key.includes("fee") || key === "total_pkr" ? money(row[key]) :
               <span className="break-words">{value(row, key) || "—"}</span>}
           </td>)}
         </tr>)}</tbody>
@@ -322,9 +324,9 @@ export function Portal({ account, section, title }: {
     if (account.role === "admin" || account.role === "operations") {
       return [
         ["Appointments", String(rows.length), "Recent appointment records", CalendarDays],
-        ["Clients", String(allRows.length), "Records visible to your role", Users],
+        ["Clients", String(allRows.filter((r) => r.onboarding_status !== undefined).length), "Client records in view", Users],
         ["Pending payments", String(allRows.filter((r) => ["Payment Submitted", "Under Verification"].includes(value(r, "status"))).length), "Awaiting review", CreditCard],
-        ["Payments in view", String(allRows.filter((r) => r.status !== undefined).length), "Recent payment records", Wallet],
+        ["Payments in view", String(allRows.filter((r) => r.pkr_equivalent !== undefined).length), "Recent payment records", Wallet],
       ] as const;
     }
     if (account.role === "psychologist") return [
