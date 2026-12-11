@@ -111,7 +111,7 @@ export function Portal({ account, section, title }: {
   const [appointmentOptions, setAppointmentOptions] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [action, setAction] = useState<ActionState>({ busy: false, error: null });
-  const [form, setForm] = useState({ psychologistId: "", appointmentId: "", clientId: "", slotId: "", reference: "", note: "", startsAt: "", duration: "50", role: "client", paymentId: "", feePkr: "5000", active: "false", minBookingHours: "24", centreShare: "30", bankDetails: "", cancellationPolicy: "" });
+  const [form, setForm] = useState({ psychologistId: "", appointmentId: "", clientId: "", slotId: "", reference: "", note: "", startsAt: "", duration: "50", role: "client", paymentId: "", feePkr: "5000", active: "false", minBookingHours: "24", centreShare: "30", bankDetails: "", cancellationPolicy: "", fullName: "", country: "", phone: "", currency: "PKR", timezone: "Asia/Karachi" });
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -149,6 +149,17 @@ export function Portal({ account, section, title }: {
         if (error) throw new Error(error.message);
         setRows((data ?? []) as Row[]);
         setAllRows((data ?? []) as Row[]);
+        if (section === "profile" && data?.[0]) {
+          const current = data[0] as unknown as Row;
+          setForm((previous) => ({
+            ...previous,
+            fullName: value(current, "full_name"),
+            country: value(current, "country"),
+            phone: value(current, "phone"),
+            currency: value(current, "currency") || "PKR",
+            timezone: value(current, "timezone") || "Asia/Karachi",
+          }));
+        }
         if (section === "settings" && data?.[0]) {
           const current = data[0] as unknown as Row;
           setForm((previous) => ({
@@ -248,6 +259,17 @@ export function Portal({ account, section, title }: {
         const { error } = await supabase.from("psychologists").update({ fee_pkr: Number(form.feePkr), is_active: form.active === "true" }).eq("id", form.psychologistId.trim());
         return { error };
       });
+    } else if (section === "profile") {
+      await run("Profile updated", async () => {
+        const { error } = await supabase.from("profiles").update({
+          full_name: form.fullName.trim(),
+          country: form.country.trim(),
+          phone: form.phone.trim(),
+          currency: form.currency,
+          timezone: form.timezone,
+        }).eq("user_id", account.userId);
+        return { error };
+      });
     } else if (section === "settings" && account.role === "admin") {
       const settingsRow = rows[0];
       if (!settingsRow) return toast.error("Centre settings were not found.");
@@ -319,7 +341,7 @@ export function Portal({ account, section, title }: {
     ] as const;
   })();
 
-  const showForm = ["availability", "notes", "book"].includes(section) || (section === "psychologists" && account.role === "admin") || (section === "settings" && account.role === "admin") || (section === "payments" && account.role === "client") || (section === "users" && account.role === "admin") || (section === "onboarding" && (account.role === "admin" || account.role === "operations"));
+  const showForm = ["availability", "notes", "book"].includes(section) || (section === "psychologists" && account.role === "admin") || section === "profile" || (section === "settings" && account.role === "admin") || (section === "payments" && account.role === "client") || (section === "users" && account.role === "admin") || (section === "onboarding" && (account.role === "admin" || account.role === "operations"));
   const activeRows = section === "overview" ? rows : rows;
   const columns = columnsBySection[section] ?? [];
   const isPayments = section === "payments" || section === "finance";
@@ -379,6 +401,13 @@ export function Portal({ account, section, title }: {
             <label className="text-xs sm:col-span-2">Psychologist record ID<input className="field mt-2" required value={form.psychologistId} onChange={(e) => setForm({ ...form, psychologistId: e.target.value })} placeholder="Copy the ID from the table below" /></label>
             <label className="text-xs">Session fee (PKR)<input className="field mt-2" type="number" min="0" value={form.feePkr} onChange={(e) => setForm({ ...form, feePkr: e.target.value })} /></label>
             <label className="text-xs">Public booking status<select className="field mt-2" value={form.active} onChange={(e) => setForm({ ...form, active: e.target.value })}><option value="false">Inactive</option><option value="true">Active</option></select></label>
+          </>}
+          {section === "profile" && <>
+            <label className="text-xs">Full name<input className="field mt-2" required value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} /></label>
+            <label className="text-xs">Country<input className="field mt-2" value={form.country} onChange={(e) => setForm({ ...form, country: e.target.value })} /></label>
+            <label className="text-xs">Phone<input className="field mt-2" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></label>
+            <label className="text-xs">Currency<select className="field mt-2" value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value })}>{["PKR", "USD", "GBP", "EUR", "SAR", "AED"].map((currency) => <option key={currency}>{currency}</option>)}</select></label>
+            <label className="text-xs">Timezone<input className="field mt-2" value={form.timezone} onChange={(e) => setForm({ ...form, timezone: e.target.value })} placeholder="Asia/Karachi" /></label>
           </>}
           {section === "settings" && account.role === "admin" && <>
             <label className="text-xs">Minimum booking notice (hours)<input className="field mt-2" type="number" min="0" value={form.minBookingHours} onChange={(e) => setForm({ ...form, minBookingHours: e.target.value })} /></label>
