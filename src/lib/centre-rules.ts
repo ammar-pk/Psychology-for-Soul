@@ -22,6 +22,8 @@ export const portalMenus: Record<Role, [string, string][]> = {
     ["settlements", "Settlements"],
     ["settings", "Settings & policies"],
     ["audit", "Activity log"],
+    ["clinical_access", "Clinical access"],
+    ["clinical_notes", "Authorised clinical notes"],
     ["profile", "My profile"],
   ],
   operations: [
@@ -41,6 +43,7 @@ export const portalMenus: Record<Role, [string, string][]> = {
     ["availability", "Availability"],
     ["clients", "Assigned clients"],
     ["notes", "Session notes & progress"],
+    ["clinical_access", "Clinical access requests"],
     ["earnings", "Earnings & settlements"],
     ["profile", "My profile"],
   ],
