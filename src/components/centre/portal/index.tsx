@@ -150,7 +150,7 @@ export function Portal({ account, section, title }: {
         let query = supabase.from(table as "appointments").select("*").limit(100);
         if (table === "appointments" || table === "availability_slots") {
           query = query.order("starts_at", { ascending: true });
-        } else if (["payments", "settlements", "clinical_notes", "audit_logs"].includes(table)) {
+        } else if (["payments", "settlements", "clinical_notes", "clinical_access_requests", "audit_logs", "notifications"].includes(table)) {
           query = query.order("created_at", { ascending: false });
         }
         if (section === "profile") query = query.eq("user_id" as never, account.userId as never);
