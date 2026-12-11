@@ -658,7 +658,7 @@ export function BookingPage() {
           description="Appointments are requested through your secure client workspace. Sign in or create an account to view available psychologists and session times."
         />
         <div className="panel p-7 sm:p-10 max-w-2xl">
-          <div className="icon-tile mb-5"><CalendarDays size={22} /></div>
+          <div className="icon-tile mb-5"><Clock size={22} /></div>
           <h2 className="font-display text-2xl mb-3">Your appointment, your pace.</h2>
           <p className="text-sm text-muted-foreground leading-7">
             Once signed in, you can choose an available session, submit your bank-transfer reference,
