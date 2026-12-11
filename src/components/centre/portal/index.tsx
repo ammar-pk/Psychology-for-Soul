@@ -220,6 +220,30 @@ export function Portal({ account, section, title }: {
         return { error };
       });
       setForm((f) => ({ ...f, note: "" }));
+    } else if (section === "payments" && account.role === "client") {
+      if (!form.paymentId || !form.reference.trim()) return toast.error("Select a payment and enter the transfer reference.");
+      await run("Payment details submitted for verification", () =>
+        rpc("submit_payment_proof", {
+          _payment_id: form.paymentId,
+          _reference: form.reference.trim(),
+          _proof_path: null,
+        }),
+      );
+      setForm((current) => ({ ...current, reference: "" }));
+    } else if (section === "users" && account.role === "admin") {
+      if (!form.clientId.trim()) return toast.error("Enter the account user ID.");
+      await run("Account role updated", () =>
+        rpc("set_user_role", { _user_id: form.clientId.trim(), _role: form.role }),
+      );
+    } else if (section === "onboarding" && (account.role === "admin" || account.role === "operations")) {
+      if (!form.clientId.trim() || !form.psychologistId.trim()) return toast.error("Enter both client and psychologist IDs.");
+      await run("Client assignment updated", async () => {
+        const { error } = await supabase
+          .from("client_records")
+          .update({ psychologist_id: form.psychologistId.trim(), onboarding_status: "Matched" })
+          .eq("client_id", form.clientId.trim());
+        return { error };
+      });
     } else if (section === "book") {
       if (!form.slotId) return toast.error("Choose an available session time.");
       await run("Appointment request created", async () => {
