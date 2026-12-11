@@ -1,4 +1,6 @@
 import { useState, type ReactNode } from "react";
+import { SignInCard } from "@lovable.dev/lovable-auth-js";
+import { lovable } from "@/integrations/lovable-client";
 import { Link } from "@tanstack/react-router";
 import {
   ArrowRight,
@@ -647,161 +649,29 @@ export function ContactPage() {
   );
 }
 export function BookingPage() {
-  const { currency, timezone, setTimezone, setBooked, setPaymentStatus } = useDemo();
-  const [submitted, setSubmitted] = useState(false);
-  const [selected, setSelected] = useState("match");
   return (
     <PublicLayout>
       <main className="container-wide pb-16">
         <PageHeading
           eyebrow="Book an appointment"
-          title="A small step toward feeling supported."
-          description="Choose a psychologist and a convenient time, or ask us to help you find a suitable match."
+          title="Make space for your wellbeing."
+          description="Appointments are requested through your secure client workspace. Sign in or create an account to view available psychologists and session times."
         />
-        <div className="grid lg:grid-cols-[1.6fr_1fr] gap-12">
-          {submitted ? (
-            <div className="bg-secondary p-9 rounded-lg" role="status">
-              <span className="icon-tile mb-5">
-                <Check />
-              </span>
-              <h2 className="font-display text-3xl mb-4">Your demonstration request is ready.</h2>
-              <p className="text-muted-foreground leading-7">
-                Your appointment is pending payment. No actual appointment has been booked. Preview
-                payment instructions and appointment status in the client portal.
-              </p>
-              <Button asChild className="mt-7">
-                <Link
-                  to="/portal/$role/$section"
-                  params={{ role: "client", section: "appointments" }}
-                >
-                  View my demonstration appointment <ArrowRight />
-                </Link>
-              </Button>
-            </div>
-          ) : (
-            <form
-              className="grid sm:grid-cols-2 gap-5"
-              onSubmit={(e) => {
-                e.preventDefault();
-                setSubmitted(true);
-                setBooked(true);
-                setPaymentStatus("Awaiting Payment");
-              }}
-            >
-              <label>
-                <span className="field-label">Demonstration name</span>
-                <input className="field" required placeholder="Demo Client 05" />
-              </label>
-              <label>
-                <span className="field-label">Demonstration email</span>
-                <input className="field" type="email" required placeholder="client@example.com" />
-              </label>
-              <label>
-                <span className="field-label">Country of residence</span>
-                <select className="field" required defaultValue="Pakistan" aria-label="Country of residence">
-                  <option>Pakistan</option>
-                  <option>United Kingdom</option>
-                  <option>United States</option>
-                  <option>United Arab Emirates</option>
-                  <option>Saudi Arabia</option>
-                  <option>Other</option>
-                </select>
-              </label>
-              <label>
-                <span className="field-label">Country code</span>
-                <select className="field" required defaultValue="+92" aria-label="Country code">
-                  <option value="+92">+92 · Pakistan</option>
-                  <option value="+44">+44 · United Kingdom</option>
-                  <option value="+1">+1 · United States / Canada</option>
-                  <option value="+971">+971 · United Arab Emirates</option>
-                  <option value="+966">+966 · Saudi Arabia</option>
-                  <option value="other">Other country code</option>
-                </select>
-              </label>
-              <label className="sm:col-span-2">
-                <span className="field-label">International phone number (fictional)</span>
-                <input
-                  className="field"
-                  type="tel"
-                  inputMode="tel"
-                  required
-                  placeholder="300 1234567 · fictional only"
-                />
-              </label>
-              <label className="sm:col-span-2">
-                <span className="field-label">Your psychologist</span>
-                <select
-                  className="field"
-                  value={selected}
-                  onChange={(e) => setSelected(e.target.value)}
-                >
-                  <option value="match">Help me find a suitable psychologist</option>
-                  {therapists.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name} · {t.area}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                <span className="field-label">Appointment date</span>
-                <select className="field">
-                  <option>Monday, 7 December 2026</option>
-                  <option>Tuesday, 8 December 2026</option>
-                </select>
-              </label>
-              <label>
-                <span className="field-label">Preferred time</span>
-                <select className="field">
-                  <option>10:00 AM</option>
-                  <option>11:00 AM</option>
-                  <option>2:00 PM</option>
-                </select>
-              </label>
-              <label>
-                <span className="field-label">Your timezone</span>
-                <TimezoneSelect timezone={timezone} setTimezone={setTimezone} />
-              </label>
-              <div>
-                <span className="field-label">Preferred currency</span>
-                <CurrencyControl />
-              </div>
-              <label className="sm:col-span-2 text-xs text-muted-foreground flex gap-2 items-start">
-                <input required type="checkbox" className="mt-0.5 accent-primary" />I understand
-                this is a demonstration and will not enter personal or clinical information.
-              </label>
-              <Button type="submit" className="sm:col-span-2 h-11">
-                Preview appointment request <ArrowRight />
-              </Button>
-            </form>
-          )}
-          <aside className="bg-muted p-8 self-start">
-            <span className="icon-tile mb-5">
-              <Heart />
-            </span>
-            <h2 className="font-display text-2xl mb-4">Care, at your own pace.</h2>
-            <p className="text-sm text-muted-foreground leading-7">
-              Online · 50-minute session
-              <br />
-              {money(therapists.find((t) => t.id === selected)?.fee ?? 5000, currency)}{" "}
-              demonstration fee
-            </p>
-            <div className="border-t border-border mt-6 pt-6 space-y-4 text-xs">
-              {[
-                "Choose your psychologist, or request assistance",
-                "Bank transfer, verified by the finance team",
-                "Confirmation after payment verification",
-              ].map((t) => (
-                <p key={t} className="flex gap-3">
-                  <Check size={15} className="text-primary shrink-0" />
-                  {t}
-                </p>
-              ))}
-            </div>
-            <p className="text-[11px] text-muted-foreground mt-6 leading-6">
-              Rates and fees are illustrative. Do not transfer money through this prototype.
-            </p>
-          </aside>
+        <div className="panel p-7 sm:p-10 max-w-2xl">
+          <div className="icon-tile mb-5"><Clock size={22} /></div>
+          <h2 className="font-display text-2xl mb-3">Your appointment, your pace.</h2>
+          <p className="text-sm text-muted-foreground leading-7">
+            Once signed in, you can choose an available session, submit your bank-transfer reference,
+            and follow the payment verification and appointment status from your client portal.
+            New bookings require at least 24 hours' notice under the current centre policy.
+          </p>
+          <Button asChild className="mt-7">
+            <Link to="/login">Continue to secure booking <ArrowRight /></Link>
+          </Button>
+          <p className="text-[11px] text-muted-foreground mt-5 leading-6">
+            Please do not send clinical details or payment information through public forms.
+            This website is not an emergency service.
+          </p>
         </div>
       </main>
     </PublicLayout>
@@ -830,35 +700,36 @@ export function TimezoneSelect({
   );
 }
 export function LoginPage() {
+  const [flow, setFlow] = useState<"sign-in" | "sign-up">("sign-in");
   return (
     <PublicLayout>
-      <main className="container-wide py-16 max-w-3xl">
+      <main className="container-wide py-16 max-w-xl">
         <PageHeading
-          eyebrow="Your space"
-          title="Welcome to your demonstration portal."
-          description="Real sign-in and registration will be connected securely in a later milestone. For now, explore the fictional experience—no password or personal information needed."
+          eyebrow="Your private workspace"
+          title={flow === "sign-in" ? "Welcome back." : "Create your account."}
+          description="Sign in securely to access your personal workspace. New registrations receive client access by default; staff access is invitation-only."
         />
-        <div className="grid sm:grid-cols-2 gap-4">
-          {[
-            ["client", "Client", "Your appointments, payments, and support."],
-            ["psychologist", "Psychologist", "Scheduling, assigned clients, and earnings."],
-            ["admin", "Centre management", "A clear view of centre operations."],
-            ["operations", "Operations", "Onboarding, bookings, and client assistance."],
-          ].map(([role, title, text]) => (
-            <Link
-              className="service-card"
-              key={role}
-              to="/portal/$role/$section"
-              params={{ role: role ?? "client", section: "overview" }}
+        <div className="panel p-6 sm:p-8">
+          <SignInCard
+            client={lovable.auth}
+            methods={["email"]}
+            callbackURL="/portal/client/overview"
+            flow={flow}
+          />
+          <div className="border-t border-border mt-6 pt-5 text-center text-xs text-muted-foreground">
+            {flow === "sign-in" ? "New to Psychology for Soul?" : "Already have an account?"}
+            <button
+              type="button"
+              className="ml-2 text-primary font-medium hover:underline"
+              onClick={() => setFlow(flow === "sign-in" ? "sign-up" : "sign-in")}
             >
-              <h2 className="font-display text-xl mb-3">{title}</h2>
-              <p className="text-xs text-muted-foreground mb-5">{text}</p>
-              <span className="flex items-center text-xs gap-2 text-primary">
-                Open demonstration <ArrowRight size={14} />
-              </span>
-            </Link>
-          ))}
+              {flow === "sign-in" ? "Create an account" : "Sign in"}
+            </button>
+          </div>
         </div>
+        <p className="text-[11px] text-muted-foreground text-center leading-6 mt-5">
+          Your password and verification steps are handled by the secure sign-in provider. Please do not share your password with the centre.
+        </p>
       </main>
     </PublicLayout>
   );

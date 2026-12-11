@@ -13,6 +13,7 @@ export const roleNames: Record<Role, string> = {
 export const portalMenus: Record<Role, [string, string][]> = {
   admin: [
     ["overview", "Overview"],
+    ["notifications", "Notifications"],
     ["users", "Users & roles"],
     ["psychologists", "Psychologists"],
     ["clients", "Clients"],
@@ -21,10 +22,13 @@ export const portalMenus: Record<Role, [string, string][]> = {
     ["settlements", "Settlements"],
     ["settings", "Settings & policies"],
     ["audit", "Activity log"],
+    ["clinical_access", "Clinical access"],
+    ["clinical_notes", "Authorised clinical notes"],
     ["profile", "My profile"],
   ],
   operations: [
     ["overview", "Overview"],
+    ["notifications", "Notifications"],
     ["onboarding", "Clients & onboarding"],
     ["availability", "Psychologist availability"],
     ["appointments", "Scheduling"],
@@ -34,15 +38,18 @@ export const portalMenus: Record<Role, [string, string][]> = {
   ],
   psychologist: [
     ["overview", "Overview"],
+    ["notifications", "Notifications"],
     ["appointments", "Appointments"],
     ["availability", "Availability"],
     ["clients", "Assigned clients"],
     ["notes", "Session notes & progress"],
+    ["clinical_access", "Clinical access requests"],
     ["earnings", "Earnings & settlements"],
     ["profile", "My profile"],
   ],
   client: [
     ["overview", "Overview"],
+    ["notifications", "Notifications"],
     ["book", "Book a session"],
     ["appointments", "My appointments"],
     ["payments", "Payments"],
