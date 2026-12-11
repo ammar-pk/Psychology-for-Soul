@@ -108,7 +108,7 @@ export function Portal({ account, section, title }: {
   const menu = portalMenus[account.role];
   const heading = menu.find(([key]) => key === section)?.[1] ?? "Overview";
   const [rows, setRows] = useState<Row[]>([]);
-  const [allRows, setAllRows] = useState<Row[]>([]);
+  const [allRows, setAllRows] = useState<Row[]>([]);\n  const [appointmentOptions, setAppointmentOptions] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [action, setAction] = useState<ActionState>({ busy: false, error: null });
   const [form, setForm] = useState({ psychologistId: "", appointmentId: "", clientId: "", slotId: "", reference: "", note: "", startsAt: "", duration: "50", role: "client", paymentId: "" });
@@ -196,7 +196,7 @@ export function Portal({ account, section, title }: {
       });
     } else if (section === "notes") {
       if (!form.appointmentId || !form.note.trim()) return toast.error("Choose an appointment and enter a note.");
-      const appointment = rows.find((r) => r.id === form.appointmentId);
+      const appointment = appointmentOptions.find((r) => r.id === form.appointmentId);
       if (!appointment) return toast.error("Appointment not found in your accessible records.");
       await run("Clinical note saved", async () => {
         const { error } = await supabase.from("clinical_notes").insert({
@@ -306,7 +306,7 @@ export function Portal({ account, section, title }: {
             <label className="text-xs">Duration<select className="field mt-2" value={form.duration} onChange={(e) => setForm({ ...form, duration: e.target.value })}><option value="50">50 minutes</option><option value="45">45 minutes</option><option value="60">60 minutes</option></select></label>
           </>}
           {section === "notes" && <>
-            <label className="text-xs sm:col-span-2">Appointment<select className="field mt-2" required value={form.appointmentId} onChange={(e) => setForm({ ...form, appointmentId: e.target.value })}><option value="">Select an appointment</option>{rows.filter((r) => ["Confirmed", "Completed"].includes(value(r, "status"))).map((r) => <option key={value(r, "id")} value={value(r, "id")}>APT-{value(r, "number")} · {dateTime(r.starts_at)}</option>)}</select></label>
+            <label className="text-xs sm:col-span-2">Appointment<select className="field mt-2" required value={form.appointmentId} onChange={(e) => setForm({ ...form, appointmentId: e.target.value })}><option value="">Select an appointment</option>{appointmentOptions.map((r) => <option key={value(r, "id")} value={value(r, "id")}>APT-{value(r, "number")} · {dateTime(r.starts_at)}</option>)}</select></label>
             <label className="text-xs sm:col-span-2 lg:col-span-3">Clinical note<textarea className="field mt-2 min-h-28" required value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} placeholder="Record relevant session observations. Notes are private and access-controlled." /></label>
           </>}
           {section === "payments" && account.role === "client" && <>\n            <label className="text-xs">Payment<select className="field mt-2" required value={form.paymentId} onChange={(e) => setForm({ ...form, paymentId: e.target.value })}><option value="">Select a payment</option>{rows.filter((r) => ["Awaiting Payment", "Rejected"].includes(value(r, "status"))).map((r) => <option key={value(r, "id")} value={value(r, "id")}>PAY-{value(r, "number")} · {money(r.pkr_equivalent)}</option>)}</select></label>\n            <label className="text-xs">Bank transfer reference<input className="field mt-2" required value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} placeholder="Your transaction reference" /></label>\n          </>}\n          {section === "users" && account.role === "admin" && <>\n            <label className="text-xs sm:col-span-2">Account user ID<input className="field mt-2" required value={form.clientId} onChange={(e) => setForm({ ...form, clientId: e.target.value })} placeholder="User ID from the account record" /></label>\n            <label className="text-xs">New role<select className="field mt-2" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}><option value="client">Client</option><option value="psychologist">Psychologist</option><option value="operations">Operations</option><option value="admin">Admin</option></select></label>\n          </>}\n          {section === "onboarding" && (account.role === "admin" || account.role === "operations") && <>\n            <label className="text-xs">Client user ID<input className="field mt-2" required value={form.clientId} onChange={(e) => setForm({ ...form, clientId: e.target.value })} /></label>\n            <label className="text-xs">Psychologist record ID<input className="field mt-2" required value={form.psychologistId} onChange={(e) => setForm({ ...form, psychologistId: e.target.value })} /></label>\n          </>}\n          {section === "book" && <label className="text-xs sm:col-span-2">Available session<select className="field mt-2" required value={form.slotId} onChange={(e) => setForm({ ...form, slotId: e.target.value })}><option value="">Choose a time</option>{rows.filter((r) => !r.is_booked && new Date(value(r, "starts_at")).getTime() >= Date.now() + 24 * 3600000).map((r) => <option key={value(r, "id")} value={value(r, "id")}>{dateTime(r.starts_at)} · {value(r, "duration_min")} minutes</option>)}</select></label>}
@@ -339,11 +339,11 @@ export function Portal({ account, section, title }: {
           </div>)}</div>
         </section>}
 
-        {!loading && isAppointments && <section className="panel p-5 mt-5">
+        {!loading && isAppointments && (account.role === "psychologist" || account.role === "admin" || account.role === "client") && <section className="panel p-5 mt-5">
           <h2 className="font-medium text-sm mb-3">Appointment actions</h2>
-          <div className="space-y-3">{rows.filter((r) => value(r, "status") === "Confirmed" && (account.role === "psychologist" || account.role === "admin")).map((r) => <div key={value(r, "id")} className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
+          <div className="space-y-3">{rows.filter((r) => (value(r, "status") === "Confirmed" && (account.role === "psychologist" || account.role === "admin")) || (account.role === "client" && !["Completed", "Cancelled", "No-show"].includes(value(r, "status")))).map((r) => <div key={value(r, "id")} className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
             <div><p className="text-xs font-medium">APT-{value(r, "number")}</p><p className="text-[10px] text-muted-foreground">{dateTime(r.starts_at)}</p></div>
-            <div className="flex gap-2"><Button size="sm" onClick={() => void run("Session marked completed", () => rpc("record_session_outcome", { _appointment_id: value(r, "id"), _outcome: "Completed" }))}>Completed</Button><Button size="sm" variant="outline" onClick={() => void run("Session marked no-show", () => rpc("record_session_outcome", { _appointment_id: value(r, "id"), _outcome: "No-show" }))}>No-show</Button></div>
+            <div className="flex gap-2">{(account.role === "psychologist" || account.role === "admin") && <><Button size="sm" onClick={() => void run("Session marked completed", () => rpc("record_session_outcome", { _appointment_id: value(r, "id"), _outcome: "Completed" }))}>Completed</Button><Button size="sm" variant="outline" onClick={() => void run("Session marked no-show", () => rpc("record_session_outcome", { _appointment_id: value(r, "id"), _outcome: "No-show" }))}>No-show</Button></>}{account.role === "client" && <><Button size="sm" variant="outline" onClick={() => void run("Reschedule request sent", () => rpc("request_reschedule", { _appointment_id: value(r, "id"), _note: "Client requested a reschedule." }))}>Request reschedule</Button><Button size="sm" variant="destructive" onClick={() => void run("Appointment cancelled", () => rpc("cancel_appointment", { _appointment_id: value(r, "id"), _reason: "Cancelled by client" }))}>Cancel</Button></>}</div>
           </div>)}</div>
         </section>}
 
