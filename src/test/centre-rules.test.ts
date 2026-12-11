@@ -17,9 +17,24 @@ import {
   paymentStatuses,
   paymentsForRole,
 } from "@/lib/demo-data";
-import { sectionAllowed } from "@/lib/centre-rules";
+import { isBookable, sectionAllowed } from "@/lib/centre-rules";
 
 describe("Centre demonstration rules", () => {
+  it("enforces the 24-hour booking notice at the boundary", () => {
+    const now = new Date("2026-12-11T10:00:00.000Z");
+    expect(isBookable("2026-12-12T09:59:59.999Z", now)).toBe(false);
+    expect(isBookable("2026-12-12T10:00:00.000Z", now)).toBe(true);
+    expect(isBookable("2026-12-12T10:00:00.001Z", now)).toBe(true);
+  });
+
+  it("supports a configured booking notice and rejects invalid dates", () => {
+    const now = new Date("2026-12-11T10:00:00.000Z");
+    expect(isBookable("2026-12-12T09:59:59.999Z", now, 24)).toBe(false);
+    expect(isBookable("2026-12-12T10:00:00.000Z", now, 24)).toBe(true);
+    expect(isBookable("2026-12-11T11:00:00.000Z", now, 1)).toBe(true);
+    expect(isBookable("not-a-date", now)).toBe(false);
+  });
+
   it("shows notifications in every role while restricting clinical notes to approved roles", () => {
     for (const role of ["admin", "operations", "psychologist", "client"] as const) {
       expect(sectionAllowed(role, "notifications")).toBe(true);
