@@ -54,7 +54,8 @@ const sectionDescriptions: Record<string, string> = {
   notes: "Private clinical notes for your assigned clients.",
   earnings: "Your settlements and payment history.",
   book: "Choose an available time with an active psychologist.",
-  profile: "Your account information.",\n  notifications: "Updates about your appointments, payments and centre activity.",
+  profile: "Your account information.",
+  notifications: "Updates about your appointments, payments and centre activity.",
 };
 
 function StatCard({ label, value: display, icon: Icon, detail }: {
@@ -316,7 +317,8 @@ export function Portal({ account, section, title }: {
     earnings: [["number", "Settlement"], ["total_pkr", "Total (PKR)"], ["session_count", "Sessions"], ["status", "Status"], ["created_at", "Created"]],
     audit: [["created_at", "When"], ["actor_role", "Role"], ["action", "Action"], ["entity", "Record type"], ["summary", "Summary"]],
     settings: [["min_booking_hours", "Booking notice (hours)"], ["centre_share_percent", "Centre share (%)"], ["bank_details", "Bank details"], ["cancellation_policy", "Cancellation policy"]],
-    notifications: [["title", "Notification"], ["body", "Details"], ["created_at", "Received"], ["read_at", "Read at"]],\n    profile: [["full_name", "Name"], ["email", "Email"], ["country", "Country"], ["phone", "Phone"], ["currency", "Currency"], ["timezone", "Timezone"]],
+    notifications: [["title", "Notification"], ["body", "Details"], ["created_at", "Received"], ["read_at", "Read at"]],
+    profile: [["full_name", "Name"], ["email", "Email"], ["country", "Country"], ["phone", "Phone"], ["currency", "Currency"], ["timezone", "Timezone"]],
     book: [["starts_at", "Available time"], ["psychologist_id", "Psychologist ID"], ["duration_min", "Duration (min)"]],
   };
 
@@ -349,7 +351,8 @@ export function Portal({ account, section, title }: {
   const isPayments = section === "payments" || section === "finance";
   const isAppointments = section === "appointments";
   const isSettlements = section === "settlements";
-  const isOverview = section === "overview";\n  const isNotifications = section === "notifications";
+  const isOverview = section === "overview";
+  const isNotifications = section === "notifications";
 
   return <div className="min-h-screen bg-background fade-in">
     <aside className="portal-sidebar sidebar-open">
