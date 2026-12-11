@@ -142,7 +142,7 @@ export function Portal({ account, section, title }: {
         if (["appointments", "payments", "settlements", "clinical_notes", "audit_logs"].includes(table)) {
           query = query.order("created_at", { ascending: false });
         }
-        if (section === "profile") query = query.eq("user_id", account.userId);\n        const { data, error } = await query;
+        if (section === "profile") query = query.eq("user_id" as never, account.userId as never);\n        const { data, error } = await query;
         if (error) throw new Error(error.message);
         setRows((data ?? []) as Row[]);
         setAllRows((data ?? []) as Row[]);
