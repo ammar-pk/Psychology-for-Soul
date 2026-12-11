@@ -294,15 +294,6 @@ export function Portal({ account, section, title }: {
       await run("Account role updated", () =>
         rpc("set_user_role", { _user_id: form.clientId.trim(), _role: form.role }),
       );
-    } else if (section === "onboarding" && (account.role === "admin" || account.role === "operations")) {
-      if (!form.clientId.trim() || !form.psychologistId.trim()) return toast.error("Enter both client and psychologist IDs.");
-      await run("Client assignment updated", async () => {
-        const { error } = await supabase
-          .from("client_records")
-          .update({ psychologist_id: form.psychologistId.trim(), onboarding_status: "Matched" })
-          .eq("client_id", form.clientId.trim());
-        return { error };
-      });
     } else if (section === "book") {
       if (!form.slotId) return toast.error("Choose an available session time.");
       await run("Appointment request created", async () => {
@@ -356,7 +347,7 @@ export function Portal({ account, section, title }: {
     ] as const;
   })();
 
-  const showForm = ["availability", "notes", "book"].includes(section) || (section === "clinical_access" && account.role === "admin") || (section === "psychologists" && account.role === "admin") || section === "profile" || (section === "settings" && account.role === "admin") || (section === "payments" && account.role === "client") || (section === "users" && account.role === "admin") || (section === "onboarding" && (account.role === "admin" || account.role === "operations"));
+  const showForm = ["availability", "notes", "book"].includes(section) || (section === "clinical_access" && account.role === "admin") || (section === "psychologists" && account.role === "admin") || section === "profile" || (section === "settings" && account.role === "admin") || (section === "payments" && account.role === "client") || (section === "users" && account.role === "admin");
   const activeRows = section === "overview" ? rows : rows;
   const columns = columnsBySection[section] ?? [];
   const isPayments = section === "payments" || section === "finance";
@@ -440,10 +431,6 @@ export function Portal({ account, section, title }: {
             <label className="text-xs sm:col-span-2">Account user ID<input className="field mt-2" required value={form.clientId} onChange={(e) => setForm({ ...form, clientId: e.target.value })} placeholder="User ID from the account record" /></label>
             <label className="text-xs">New role<select className="field mt-2" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}><option value="client">Client</option><option value="psychologist">Psychologist</option><option value="operations">Operations</option><option value="admin">Admin</option></select></label>
           </>}
-          {section === "onboarding" && (account.role === "admin" || account.role === "operations") && <>
-            <label className="text-xs">Client user ID<input className="field mt-2" required value={form.clientId} onChange={(e) => setForm({ ...form, clientId: e.target.value })} /></label>
-            <label className="text-xs">Psychologist record ID<input className="field mt-2" required value={form.psychologistId} onChange={(e) => setForm({ ...form, psychologistId: e.target.value })} /></label>
-          </>}
           {section === "book" && <label className="text-xs sm:col-span-2">Available session<select className="field mt-2" required value={form.slotId} onChange={(e) => setForm({ ...form, slotId: e.target.value })}><option value="">Choose a time</option>{rows.filter((r) => !r.is_booked && new Date(value(r, "starts_at")).getTime() >= Date.now() + 24 * 3600000).map((r) => <option key={value(r, "id")} value={value(r, "id")}>{dateTime(r.starts_at)} · {value(r, "duration_min")} minutes</option>)}</select></label>}
           <div className="sm:col-span-2 lg:col-span-3"><Button type="submit" disabled={action.busy}>{action.busy ? "Saving…" : "Submit"}</Button></div>
         </form>}
@@ -471,6 +458,8 @@ export function Portal({ account, section, title }: {
             <div className="flex gap-2"><Button size="sm" onClick={() => void run("Clinical access approved for seven days", () => rpc("decide_clinical_access", { _request_id: value(row, "id"), _approve: true }))}>Approve</Button><Button size="sm" variant="outline" onClick={() => void run("Clinical access declined", () => rpc("decide_clinical_access", { _request_id: value(row, "id"), _approve: false }))}>Decline</Button></div>
           </div>)}</div>
         </section>}
+
+        {!loading && section === "onboarding" && <p className="text-xs text-muted-foreground mt-4">Client records are shown according to staff permissions. Assignment changes will be enabled once the centre's dedicated database workflow is added; this screen does not directly alter client assignments.</p>}
 
         {!loading && isNotifications && <section className="panel p-5 mt-5">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
