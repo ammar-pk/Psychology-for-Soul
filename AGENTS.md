@@ -38,3 +38,13 @@ use the editor.
 - Status changes (booking, payment, settlement, role) go through the database workflow functions, not direct table writes. Why: keeps rules and the activity log in one place.
 - `/portal/$role/$section` is guarded by the account's real role; menus live in `src/lib/centre-rules.ts`.
 - `src/lib/demo-data.ts` and the demo provider now serve only public-page display content (currency picker, placeholder profiles), never portal records.
+
+## Git sync rules for every session
+
+- Use one local clone. If the current folder is already this repo, do not clone again, and never overwrite existing files.
+- At the start of every session, run `git status`, then `git fetch`, then `git pull --ff-only` on the current branch.
+- If there are uncommitted changes or the branches have diverged, stop and explain it to the owner before doing anything else.
+- After each finished piece of work, run the checks (lint, test, build), commit, and push to a working branch. Never push directly to `main`.
+- Open a draft pull request if none is open for that branch.
+- Ask the owner before merging a pull request, deploying, or changing DNS or nameservers.
+- On Windows, if Git reports `Filename too long`, clone with `git clone --config core.longpaths=true <url>`.
